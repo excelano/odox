@@ -71,7 +71,7 @@ The package declares runFullTrust and no other capability. It makes no network c
 description = """
 Odox Text opens an OpenDocument text document, lets you change what is in it, and saves it back as the document it was.
 
-It is a lightweight editor, not a full word processor. A document opens reading; Edit mode, from the Edit menu or Ctrl+E, lets you type into the page as it is drawn, set the font, size, colour and highlight, make text bold, italic, underlined, struck through, raised or lowered, align, indent and space paragraphs, and make them headings or list items. You can insert tables, pictures with a description of what they show, footnotes and endnotes, comments, links, page breaks, page numbers and dates, give the page a header and a footer, set its paper and margins, and accept or reject tracked changes. Every change is one step to undo. Ctrl+F finds text, matching case or whole words, and Ctrl+H replaces it; a misspelled word is underlined, with suggestions on a right click; the bar under the page counts words and characters. Copied text keeps its formatting, between windows and between programs. Nothing is written to your document until you press Save, and then only the file you opened or the one you named. While you have unsaved changes, a copy of them is kept on your own machine against a crash, and taken away when you save or discard them. The one preference the application keeps goes into a settings file only when you change it, and where the system allows it the application remembers the last ten documents you opened, for File > Open recent.
+It is a lightweight editor, not a full word processor. A document opens reading; Edit mode, from the Edit menu or Ctrl+E, lets you type into the page as it is drawn, set the font, size, color and highlight, make text bold, italic, underlined, struck through, raised or lowered, align, indent and space paragraphs, and make them headings or list items. You can insert tables, pictures with a description of what they show, footnotes and endnotes, comments, links, page breaks, page numbers and dates, give the page a header and a footer, set its paper and margins, and accept or reject tracked changes. Every change is one step to undo. Ctrl+F finds text, matching case or whole words, and Ctrl+H replaces it; a misspelled word is underlined, with suggestions on a right click; the bar under the page counts words and characters. Copied text keeps its formatting, between windows and between programs. Nothing is written to your document until you press Save, and then only the file you opened or the one you named. While you have unsaved changes, a copy of them is kept on your own machine against a crash, and taken away when you save or discard them. The one preference the application keeps goes into a settings file only when you change it, and where the system allows it the application remembers the last ten documents you opened, for File > Open recent.
 
 It draws the page at the width the document asks for. Headings, nested lists, tables with merged cells and borders, and the pictures inside the document appear where the document puts them, in the fonts it asks for, resolved against the ones you have installed. An outline sits beside the page and moves it when you click a heading.
 
@@ -92,7 +92,7 @@ privacy = "https://excelano.com/legal/#odox"
 [products.xodt.locales."en-us".apple]
 name = "Odox Text"
 subtitle = "Edit OpenDocument text"
-promotional-text = "Open an OpenDocument text document, read it as it was written, fix what needs fixing, and save it back as the document it was."
+promotional-text = "Open an OpenDocument text document somebody sent you, read it as it was written, fix what needs fixing, and send it on without starting an office suite."
 keywords = "opendocument,odf,odt,document,editor,edit,text,oasis,open,office"
 
 [products.xodt.locales."en-us".microsoft]
@@ -100,7 +100,7 @@ name = "Odox Text"
 short-description = """
 A small, fast editor for OpenDocument text documents, the `.odt` files written by LibreOffice, OpenOffice and everything else that speaks the OASIS standard.
 
-It draws the page at the width the document asks for, with its headings, lists, tables and pictures where the document puts them, and an outline beside it. Click a paragraph to change it, take it back with Undo, and save: what you did not touch is written back as it was read, so the document you save is the one you opened.
+It draws the page at the width the document asks for, with its headings, lists, tables and pictures where the document puts them, and an outline beside it. Click a paragraph to change it, take it back with Undo, and save.
 """
 features = [
     "Opens .odt text documents written by any application that follows the OpenDocument standard",
@@ -108,12 +108,12 @@ features = [
     "Headings, lists, tables, pictures, footnotes, comments and tracked changes, each where the document puts it",
     "An outline beside the page that moves it when you click a heading",
     "Type into the page as it is drawn, with the arrows, the clipboard and Undo working as in any word processor",
-    "Font, size, colour, highlight, bold, italic, underline, strikethrough, superscript and subscript, from the bar above the page",
+    "Font, size, color, highlight, bold, italic, underline, strikethrough, superscript and subscript, from the bar above the page",
     "Align, indent and space paragraphs, and make them headings of ten levels or items of bulleted and numbered lists",
     "Insert tables and change their rows, columns and merged cells; insert pictures with a description of what they show",
     "Footnotes and endnotes, comments, links, page breaks, page numbers, page counts and dates",
     "A header and a footer for the page, and its paper, orientation and margins",
-    "Tracked changes drawn in their authors' colours, and accepted or rejected one at a time or all at once",
+    "Tracked changes drawn in their authors' colors, and accepted or rejected one at a time or all at once",
     "Find with Ctrl+F, matching case or whole words, and replace one match or every match with Ctrl+H",
     "Spelling checked as you type, with suggestions, Add to dictionary and Ignore on a right click",
     "A count of the document's words and characters, and of the selection's",
@@ -151,7 +151,7 @@ privacy = "https://excelano.com/legal/#odox"
 [products.xodt.locales."de-de".apple]
 name = "Odox Text"
 subtitle = "Textdokumente bearbeiten"
-promotional-text = "Öffnen Sie ein OpenDocument-Textdokument, lesen Sie es wie geschrieben, ändern Sie, was zu ändern ist, und speichern Sie es als das Dokument, das es war."
+promotional-text = "Öffnen Sie ein OpenDocument-Textdokument, das man Ihnen geschickt hat, ändern Sie, was zu ändern ist, und schicken Sie es weiter, ohne eine Office-Suite zu starten."
 keywords = "opendocument,odf,odt,textdokument,editor,bearbeiten,dokument,oasis,büro"
 
 [products.xodt.locales."de-de".microsoft]
@@ -159,7 +159,7 @@ name = "Odox Text"
 short-description = """
 Ein kleiner, schneller Editor für OpenDocument-Textdokumente, also die ODT-Dateien, die LibreOffice, OpenOffice und alles andere schreiben, was dem OASIS-Standard folgt.
 
-Die Seite wird in der Breite gezeichnet, die das Dokument verlangt, mit Überschriften, Listen, Tabellen und Bildern an ihrem Platz und einer Gliederung daneben. Klicken Sie auf einen Absatz, um ihn zu ändern, nehmen Sie es zurück und speichern Sie: Was Sie nicht angefasst haben, bleibt, wie es gelesen wurde.
+Die Seite wird in der Breite gezeichnet, die das Dokument verlangt, mit Überschriften, Listen, Tabellen und Bildern an ihrem Platz und einer Gliederung daneben. Klicken Sie auf einen Absatz, um ihn zu ändern, nehmen Sie es zurück und speichern Sie.
 """
 features = [
     "Öffnet ODT-Textdokumente aus jeder Anwendung, die dem OpenDocument-Standard folgt",
@@ -196,7 +196,7 @@ Open a document first. With nothing open the window is empty and there is nothin
 
 It was written by LibreOffice rather than by hand, so what you are opening is what an office application actually emits. Nothing in it is anybody else's copyright. Any OpenDocument file of your own will do as well.
 
-Typing on the cell you pick replaces it, Enter or F2 opens it with what it holds, and what begins with = is a formula, worked out as soon as it is entered; a change works out again every formula that reads it. Ctrl+1 formats the picked cells, Ctrl+D fills down, and the Sheet menu sorts, writes a cell's comment, inserts, deletes, hides and shows rows and columns, merges cells and adds, renames, deletes and moves sheets, with the formulas that name what moved following it; Undo takes any of it back. Conditional formats colour cells while their conditions hold, a cell's validity rule is checked as a value goes in, and pictures and shapes are drawn over the cells. Ctrl+F finds text in any sheet and Ctrl+H replaces it, and a misspelled word in the cell being typed is underlined with suggestions on a right click. Save writes the document back over the file that was opened and Save As writes it elsewhere, and File > Export as PDF/UA writes a PDF to a file named in the save panel. Inside the sandbox container the application also keeps one preference when it is changed, the words added to the spelling dictionary, and, while there are unsaved changes, a copy of them against a crash, removed once they are saved or discarded. Print writes a PDF to the container's temporary folder and hands it to Preview, where it is printed. CFBundleTypeRole is Editor.
+Typing on the cell you pick replaces it, Enter or F2 opens it with what it holds, and what begins with = is a formula, worked out as soon as it is entered; a change works out again every formula that reads it. Ctrl+1 formats the picked cells, Ctrl+D fills down, and the Sheet menu sorts, writes a cell's comment, inserts, deletes, hides and shows rows and columns, merges cells and adds, renames, deletes and moves sheets, with the formulas that name what moved following it; Undo takes any of it back. Conditional formats color cells while their conditions hold, a cell's validity rule is checked as a value goes in, and pictures and shapes are drawn over the cells. Ctrl+F finds text in any sheet and Ctrl+H replaces it, and a misspelled word in the cell being typed is underlined with suggestions on a right click. Save writes the document back over the file that was opened and Save As writes it elsewhere, and File > Export as PDF/UA writes a PDF to a file named in the save panel. Inside the sandbox container the application also keeps one preference when it is changed, the words added to the spelling dictionary, and, while there are unsaved changes, a copy of them against a crash, removed once they are saved or discarded. Print writes a PDF to the container's temporary folder and hands it to Preview, where it is printed. CFBundleTypeRole is Editor.
 
 Odox Grid declares its one OpenDocument type at rank Alternate rather than Default or Owner. OpenDocument is an OASIS standard this project reads and does not own, on a machine that may well have a full office suite already claiming it, so the application adds itself to the list a person can choose from and does not ask to be preferred.
 
@@ -223,7 +223,7 @@ The package declares runFullTrust and no other capability. It makes no network c
 description = """
 Odox Grid opens an OpenDocument spreadsheet, lets you change the cells that need changing, and saves it back as the document it was.
 
-It is a lightweight editor, not a full spreadsheet application. Typing on the cell you picked replaces it, Enter or F2 opens it with what it holds, Delete clears it, and Undo takes any of it back. What you type is read in the cell's own number format, and what begins with = is a formula, worked out as soon as it is entered; a change works out again every formula that reads it, and a formula calling a function Odox Grid does not know keeps its last result, drawn faint. Ctrl+1 sets a cell's number format, font, fill, alignment, wrapping and borders, Ctrl+D fills a selection down and the square at its corner carries a series on, and the Sheet menu sorts a block and writes a cell's comment. Conditional formats colour cells while their conditions hold, a cell's validity rule is checked as a value goes in, and the pictures and shapes on a sheet are drawn over its cells. Dragging, or Shift with the arrow keys, selects a range, which Ctrl+C and Ctrl+X take as tab separated text and as a table, and Ctrl+V puts down from the picked cell; Delete clears the range. Ctrl+F finds text in any sheet and Ctrl+H replaces it in the cells that hold text. The Sheet menu inserts, deletes, hides and shows rows and columns, merges and unmerges cells, and adds, renames, deletes and moves sheets, and the formulas that name what moved follow it. A misspelled word in the cell you are typing in is underlined, with suggestions on a right click. Nothing is written to your document until you press Save, and then only the file you opened or the one you named. While you have unsaved changes, a copy of them is kept on your own machine against a crash, and taken away when you save or discard them. The one preference the application keeps goes into a settings file only when you change it, and where the system allows it the application remembers the last ten documents you opened, for File > Open recent.
+It is a lightweight editor, not a full spreadsheet application. Typing on the cell you picked replaces it, Enter or F2 opens it with what it holds, Delete clears it, and Undo takes any of it back. What you type is read in the cell's own number format, and what begins with = is a formula, worked out as soon as it is entered; a change works out again every formula that reads it, and a formula calling a function Odox Grid does not know keeps its last result, drawn faint. Ctrl+1 sets a cell's number format, font, fill, alignment, wrapping and borders, Ctrl+D fills a selection down and the square at its corner carries a series on, and the Sheet menu sorts a block and writes a cell's comment. Conditional formats color cells while their conditions hold, a cell's validity rule is checked as a value goes in, and the pictures and shapes on a sheet are drawn over its cells. Dragging, or Shift with the arrow keys, selects a range, which Ctrl+C and Ctrl+X take as tab separated text and as a table, and Ctrl+V puts down from the picked cell; Delete clears the range. Ctrl+F finds text in any sheet and Ctrl+H replaces it in the cells that hold text. The Sheet menu inserts, deletes, hides and shows rows and columns, merges and unmerges cells, and adds, renames, deletes and moves sheets, and the formulas that name what moved follow it. A misspelled word in the cell you are typing in is underlined, with suggestions on a right click. Nothing is written to your document until you press Save, and then only the file you opened or the one you named. While you have unsaved changes, a copy of them is kept on your own machine against a crash, and taken away when you save or discard them. The one preference the application keeps goes into a settings file only when you change it, and where the system allows it the application remembers the last ten documents you opened, for File > Open recent.
 
 It draws the sheet at the document's own column widths and row heights, with the cell styles the document carries and its text wrapped where a cell says so, and shows numbers, dates and booleans the way the document says to show them. There is one tab per sheet, and picking a cell shows the formula behind it above the grid.
 
@@ -246,7 +246,7 @@ privacy = "https://excelano.com/legal/#odox"
 [products.xods.locales."en-us".apple]
 name = "Odox Grid"
 subtitle = "Edit OpenDocument sheets"
-promotional-text = "Open an OpenDocument spreadsheet at its own column widths and cell styles, change the cells that need changing, and save it back as the document it was."
+promotional-text = "Open an OpenDocument spreadsheet at its own column widths and cell styles, change the cells that need changing, and send it on without starting an office suite."
 keywords = "opendocument,odf,ods,spreadsheet,editor,edit,sheet,oasis,calc,table"
 
 [products.xods.locales."en-us".microsoft]
@@ -254,7 +254,7 @@ name = "Odox Grid"
 short-description = """
 A small, fast editor for OpenDocument spreadsheets, the `.ods` files written by LibreOffice, OpenOffice and everything else that speaks the OASIS standard.
 
-It draws the sheet at the document's own column widths and cell styles, with one tab per sheet and the formula behind whichever cell you pick. Type into a cell to change it, take it back with Undo, and save: everything you did not touch is written back as it was read, so the sheet you save is the one you opened.
+It draws the sheet at the document's own column widths and cell styles, with one tab per sheet and the formula behind whichever cell you pick. Type into a cell to change it, take it back with Undo, and save.
 """
 features = [
     "Opens .ods spreadsheets written by any application that follows the OpenDocument standard",
@@ -264,7 +264,7 @@ features = [
     "Formulas typed and worked out as you enter them, and worked out again whenever a cell they read changes",
     "Format cells with Ctrl+1: number format, font, fill, alignment, wrapping and borders",
     "Fill down, carry a series on by dragging, sort a block, and write a cell's comment",
-    "Conditional formats colour cells while their conditions hold; validity rules are checked as a value goes in",
+    "Conditional formats color cells while their conditions hold; validity rules are checked as a value goes in",
     "Pictures and shapes on a sheet drawn over its cells, and moved with the cells they are anchored to",
     "Select a range, then copy, cut, paste or clear it as tab-separated text or a table, each one step to undo",
     "Insert, delete, hide and show rows and columns, merge cells, and add, rename, delete and move sheets; formulas follow",
@@ -307,7 +307,7 @@ privacy = "https://excelano.com/legal/#odox"
 [products.xods.locales."de-de".apple]
 name = "Odox Grid"
 subtitle = "Tabellendokumente bearbeiten"
-promotional-text = "Öffnen Sie ein OpenDocument-Tabellendokument mit seinen eigenen Spaltenbreiten und Zellformaten, ändern Sie Zellen und speichern Sie es als das Dokument, das es war."
+promotional-text = "Öffnen Sie ein OpenDocument-Tabellendokument mit seinen Spaltenbreiten und Zellformaten, ändern Sie Zellen und schicken Sie es weiter, ohne eine Office-Suite zu starten."
 keywords = "opendocument,odf,ods,tabelle,tabellendokument,editor,bearbeiten,oasis"
 
 [products.xods.locales."de-de".microsoft]
@@ -315,7 +315,7 @@ name = "Odox Grid"
 short-description = """
 Ein kleiner, schneller Editor für OpenDocument-Tabellendokumente, also die ODS-Dateien, die LibreOffice, OpenOffice und alles andere schreiben, was dem OASIS-Standard folgt.
 
-Das Blatt wird mit den Spaltenbreiten und Zellformaten des Dokuments gezeichnet, ein Reiter je Tabellenblatt, mit der Formel hinter der gewählten Zelle. Tippen Sie Werte und Formeln in eine Zelle, nehmen Sie es zurück und speichern Sie: Alles Unberührte bleibt, wie es gelesen wurde.
+Das Blatt wird mit den Spaltenbreiten und Zellformaten des Dokuments gezeichnet, ein Reiter je Tabellenblatt, mit der Formel hinter der gewählten Zelle. Tippen Sie Werte und Formeln in eine Zelle, nehmen Sie es zurück und speichern Sie.
 """
 features = [
     "Öffnet ODS-Tabellendokumente aus jeder Anwendung, die dem OpenDocument-Standard folgt",
@@ -379,11 +379,11 @@ The package declares runFullTrust and no other capability. It makes no network c
 description = """
 Odox Deck opens an OpenDocument presentation, lets you change what is on its slides, and saves it back as the deck it was.
 
-It is a lightweight editor, not a full presentation application. A deck opens reading; Edit mode, from the Edit menu or Ctrl+E, lets you pick a shape and drag it where it should be, resize it by a corner, click its text and change it where it sits, set its font, size, colour and alignment, take any of it back with Undo, and save. The Slide menu adds, duplicates, moves and deletes slides and puts a text box, a picture or a comment on one. F5 starts a slideshow that reveals a slide's builds click by click, Ctrl+F finds text in the slides and in the notes and Ctrl+H replaces it, and a misspelled word is underlined, with suggestions on a right click. You cannot draw other shapes or change a master page: for that you have an office suite. Nothing is written to your document until you press Save, and then only the file you opened or the one you named. While you have unsaved changes, a copy of them is kept on your own machine against a crash, and taken away when you save or discard them. The one preference the application keeps goes into a settings file only when you change it, and where the system allows it the application remembers the last ten documents you opened, for File > Open recent.
+It is a lightweight editor, not a full presentation application. A deck opens reading; Edit mode, from the Edit menu or Ctrl+E, lets you pick a shape and drag it where it should be, resize it by a corner, click its text and change it where it sits, set its font, size, color and alignment, take any of it back with Undo, and save. The Slide menu adds, duplicates, moves and deletes slides and puts a text box, a picture or a comment on one. F5 starts a slideshow that reveals a slide's builds click by click, Ctrl+F finds text in the slides and in the notes and Ctrl+H replaces it, and a misspelled word is underlined, with suggestions on a right click. You cannot draw other shapes or change a master page: for that you have an office suite. Nothing is written to your document until you press Save, and then only the file you opened or the one you named. While you have unsaved changes, a copy of them is kept on your own machine against a crash, and taken away when you save or discard them. The one preference the application keeps goes into a settings file only when you change it, and where the system allows it the application remembers the last ten documents you opened, for File > Open recent.
 
 It draws each slide at the size the document sets. Behind the slide's own text and pictures is the master page: the ground it fills and the decorations a template puts on every slide, which is most of what makes a deck look like the template it was built from. The shapes are drawn from the geometry the document states rather than approximated into rectangles, which covers paths, custom shapes with their own formulas, connectors routed between the shapes they join, and the labels a shape carries. The speaker's notes sit underneath the slide and a list of slides beside it.
 
-How well it draws is measured rather than asserted. Every slide of the templates in its corpus is rendered by Odox Deck and by LibreOffice from the same file, and the two are compared colour by colour, because a renderer is the kind of thing that passes every test and still looks wrong.
+How well it draws is measured rather than asserted. Every slide of the templates in its corpus is rendered by Odox Deck and by LibreOffice from the same file, and the two are compared color by color, because a renderer is the kind of thing that passes every test and still looks wrong.
 
 File > New starts a blank deck, one wide slide with a title to type into. File > Export as PDF/UA… writes the deck as an accessible PDF that conforms to PDF/UA-1: a page per slide, titles, text and pictures tagged in reading order; a picture with no description is asked about first. File > Print… prints the same pages.
 
@@ -402,7 +402,7 @@ privacy = "https://excelano.com/legal/#odox"
 [products.xodp.locales."en-us".apple]
 name = "Odox Deck"
 subtitle = "Edit OpenDocument slides"
-promotional-text = "Open an OpenDocument presentation and see each slide as it was designed; change its text, add text boxes and pictures, present it, and save the deck back as it was."
+promotional-text = "Open an OpenDocument presentation and see each slide as it was designed; change its text, add text boxes and pictures, and present it, without starting an office suite."
 keywords = "opendocument,odf,odp,presentation,slides,editor,edit,deck,oasis,impress"
 
 [products.xodp.locales."en-us".microsoft]
@@ -410,7 +410,7 @@ name = "Odox Deck"
 short-description = """
 A small, fast editor for OpenDocument presentations, the `.odp` files written by LibreOffice, OpenOffice and everything else that speaks the OASIS standard.
 
-It draws each slide at the size the document sets, with the master page's background and decorations behind it and the shapes drawn from their own geometry. Move and resize shapes, change their text, add text boxes and pictures, take any of it back with Undo, and save: what you did not touch is written back as it was read.
+It draws each slide at the size the document sets, with the master page's background and decorations behind it and the shapes drawn from their own geometry. Move and resize shapes, change their text, add text boxes and pictures, take any of it back with Undo, and save.
 """
 features = [
     "Opens .odp presentations written by any application that follows the OpenDocument standard",
@@ -419,7 +419,7 @@ features = [
     "Solid, linear and axial gradient fills, and the pictures a slide frames",
     "The speaker's notes underneath each slide, and a list of slides beside",
     "Pick a shape and drag it, resize it by a corner, or click its text to change it where it sits, and take any of it back with Undo",
-    "Set a label's font, size, colour, highlight and alignment, and make it bold, italic, underlined or struck through",
+    "Set a label's font, size, color, highlight and alignment, and make it bold, italic, underlined or struck through",
     "Put a text box, a picture with a description, or a comment on a slide from the Slide menu",
     "Add, duplicate, move and delete slides, each one step to undo; links to other slides go where they say",
     "A slideshow on F5 that reveals a slide's builds click by click, each shown at its end",
@@ -463,7 +463,7 @@ privacy = "https://excelano.com/legal/#odox"
 [products.xodp.locales."de-de".apple]
 name = "Odox Deck"
 subtitle = "Präsentationen bearbeiten"
-promotional-text = "Öffnen Sie eine OpenDocument-Präsentation, sehen Sie jede Folie wie entworfen, verschieben Sie eine Form oder ändern Sie ihren Text, und speichern Sie sie, wie sie war."
+promotional-text = "Öffnen Sie eine OpenDocument-Präsentation, sehen Sie jede Folie wie entworfen, verschieben Sie eine Form oder ändern Sie ihren Text, ohne eine Office-Suite zu starten."
 keywords = "opendocument,odf,odp,präsentation,folien,editor,bearbeiten,oasis"
 
 [products.xodp.locales."de-de".microsoft]
@@ -471,7 +471,7 @@ name = "Odox Deck"
 short-description = """
 Ein kleiner, schneller Editor für OpenDocument-Präsentationen, also die ODP-Dateien, die LibreOffice, OpenOffice und alles andere schreiben, was dem OASIS-Standard folgt.
 
-Jede Folie wird in der Größe gezeichnet, die das Dokument vorgibt, mit der Masterfolie dahinter und den Formen aus ihrer eigenen Geometrie. Wählen Sie eine Form und ziehen Sie sie, ändern Sie ihre Größe oder ihren Text; Rückgängig nimmt es zurück, und alles andere bleibt, wie es gelesen wurde.
+Jede Folie wird in der Größe gezeichnet, die das Dokument vorgibt, mit der Masterfolie dahinter und den Formen aus ihrer eigenen Geometrie. Wählen Sie eine Form und ziehen Sie sie, ändern Sie ihre Größe oder ihren Text; Rückgängig nimmt es zurück.
 """
 features = [
     "Öffnet ODP-Präsentationen aus jeder Anwendung, die dem OpenDocument-Standard folgt",
