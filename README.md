@@ -113,8 +113,8 @@ and text copied from a browser or a word processor keeps the same pasted in. The
 list, type a size and press Enter or pick one beside it, or step the size with
 Ctrl+] and Ctrl+[. Ctrl+B, Ctrl+I and Ctrl+U, or the buttons after them, make the
 selection bold, italic or underlined, or what you type next when nothing is
-selected; strikethrough is a button. The font colour and highlight buttons
-give the colour they last gave, and their arrows open a palette; Ctrl+Shift+P
+selected; strikethrough is a button. The font color and highlight buttons
+give the color they last gave, and their arrows open a palette; Ctrl+Shift+P
 and Ctrl+Shift+B, or Format > Superscript and Subscript, raise or lower the
 selection. Next come the alignments, left,
 centered, right and justified, for the paragraphs the selection runs over, in
@@ -132,7 +132,7 @@ A footnote's or an endnote's text shows beside its citation under the pointer
 or when the caret reaches it, and is edited there in edit mode; Ctrl+Alt+F, or
 Format > Footnote and Endnote, puts a new one at the caret, and the PDF puts
 footnotes at the foot of their page and endnotes at the end.
-Tracked changes are drawn in their authors' colours, insertions underlined and
+Tracked changes are drawn in their authors' colors, insertions underlined and
 deletions struck through, and each one's author and date show beside it under
 the pointer; in edit mode it is accepted or rejected there, or all of them at
 once from the bar over the page. Edits made here are not tracked.
@@ -177,7 +177,7 @@ number format, bold, italic and underline, a font color, a fill, alignment,
 wrapping and borders. Ctrl+D fills a selection down, and dragging the square
 at its corner carries a series on; Sheet > Sort… sorts a block by one of its
 columns, and Sheet > Comment… writes the picked cell's comment. Conditional
-formats colour a cell while their condition holds, and follow its value as it
+formats color a cell while their condition holds, and follow its value as it
 changes. A cell's validity rule is
 checked as a value is typed, pasted or filled into it: a value it refuses is
 not written, and one it warns about waits for OK. Pictures and shapes on a sheet are drawn over its cells and
