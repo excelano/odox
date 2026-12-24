@@ -93,7 +93,7 @@ privacy = "https://excelano.com/legal/#odox"
 name = "Odox Text"
 subtitle = "Edit OpenDocument text"
 promotional-text = "Open an OpenDocument text document somebody sent you, read it as it was written, fix what needs fixing, and send it on without starting an office suite."
-keywords = "opendocument,odf,odt,document,editor,edit,text,oasis,open,office"
+keywords = "opendocument,odf,odt,document,editor,edit,text,oasis,open"
 
 [products.xodt.locales."en-us".microsoft]
 name = "Odox Text"
@@ -383,7 +383,7 @@ It is a lightweight editor, not a full presentation application. A deck opens re
 
 It draws each slide at the size the document sets. Behind the slide's own text and pictures is the master page: the ground it fills and the decorations a template puts on every slide, which is most of what makes a deck look like the template it was built from. The shapes are drawn from the geometry the document states rather than approximated into rectangles, which covers paths, custom shapes with their own formulas, connectors routed between the shapes they join, and the labels a shape carries. The speaker's notes sit underneath the slide and a list of slides beside it.
 
-How well it draws is measured rather than asserted. Every slide of the templates in its corpus is rendered by Odox Deck and by LibreOffice from the same file, and the two are compared color by color, because a renderer is the kind of thing that passes every test and still looks wrong.
+How well it draws is measured rather than asserted. Every slide of the templates in its corpus is rendered by Odox Deck and by another OpenDocument application from the same file, and the two are compared color by color, because a renderer is the kind of thing that passes every test and still looks wrong.
 
 File > New starts a blank deck, one wide slide with a title to type into. File > Export as PDF/UA… writes the deck as an accessible PDF that conforms to PDF/UA-1: a page per slide, titles, text and pictures tagged in reading order; a picture with no description is asked about first. File > Print… prints the same pages.
 
@@ -444,7 +444,7 @@ Es ist ein leichter Editor, kein vollständiges Präsentationsprogramm. Ein Foli
 
 Jede Folie wird in der Größe gezeichnet, die das Dokument vorgibt. Hinter dem Text und den Bildern der Folie liegt die Masterfolie: der Grund, den sie füllt, und die Verzierungen, die eine Vorlage auf jede Folie legt, und das ist das meiste von dem, was einen Foliensatz nach seiner Vorlage aussehen lässt. Die Formen werden aus der Geometrie gezeichnet, die das Dokument angibt, statt zu Rechtecken angenähert zu werden: Pfade, benutzerdefinierte Formen mit ihren eigenen Formeln, Verbinder zwischen den Formen, die sie verknüpfen, und die Beschriftung, die eine Form trägt. Die Notizen stehen unter der Folie, eine Liste der Folien daneben.
 
-Wie gut gezeichnet wird, ist gemessen und nicht behauptet. Jede Folie der Vorlagen im Prüfbestand wird von Odox Deck und von LibreOffice aus derselben Datei gezeichnet, und beide werden Farbe für Farbe verglichen, denn ein Zeichner ist genau die Art von Sache, die jeden Test besteht und trotzdem falsch aussieht.
+Wie gut gezeichnet wird, ist gemessen und nicht behauptet. Jede Folie der Vorlagen im Prüfbestand wird von Odox Deck und von einem anderen Programm aus derselben Datei gezeichnet und Farbe für Farbe verglichen, denn ein Zeichner ist genau die Art von Sache, die jeden Test besteht und trotzdem falsch aussieht.
 
 Datei > Neu beginnt einen leeren Foliensatz: eine breite Folie mit Titel. Der Export als PDF/UA schreibt den Foliensatz als barrierefreies PDF (PDF/UA-1): eine Seite je Folie, Titel, Text und Bilder in Lesereihenfolge ausgezeichnet; ein Bild ohne Beschreibung wird vorher erfragt. Datei > Drucken… druckt dieselben Seiten.
 
