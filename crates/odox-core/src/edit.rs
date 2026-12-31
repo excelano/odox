@@ -406,26 +406,37 @@ fn collect(parent: &Element, path: &mut Vec<usize>, at: &mut usize, out: &mut Ve
 /// stand for.
 pub fn text(paragraph: &Element) -> String {
     let mut out = String::new();
-    write_text(paragraph, &mut out);
+    for child in &paragraph.children {
+        write_text(child, &mut out);
+    }
     out
 }
 
-fn write_text(parent: &Element, out: &mut String) {
-    for child in &parent.children {
-        match child {
-            Node::Text(t) | Node::CData(t) => out.push_str(t),
-            Node::Element(e) if e.is(&Ns::Text, "s") => {
-                for _ in 0..e.attr_usize(&Ns::Text, "c").unwrap_or(1) {
-                    out.push(' ');
-                }
+fn write_text(node: &Node, out: &mut String) {
+    match node {
+        Node::Text(t) | Node::CData(t) => out.push_str(t),
+        Node::Element(e) if e.is(&Ns::Text, "s") => {
+            for _ in 0..e.attr_usize(&Ns::Text, "c").unwrap_or(1) {
+                out.push(' ');
             }
-            Node::Element(e) if e.is(&Ns::Text, "tab") => out.push('\t'),
-            Node::Element(e) if e.is(&Ns::Text, "line-break") => out.push('\n'),
-            Node::Element(e) if is_field(e) => out.push(FIELD),
-            Node::Element(e) if is_inline_container(e) => write_text(e, out),
-            Node::Element(_) | Node::Comment(_) | Node::ProcessingInstruction(_) => {}
         }
+        Node::Element(e) if e.is(&Ns::Text, "tab") => out.push('\t'),
+        Node::Element(e) if e.is(&Ns::Text, "line-break") => out.push('\n'),
+        Node::Element(e) if is_field(e) => out.push(FIELD),
+        Node::Element(e) if is_inline_container(e) => {
+            for child in &e.children {
+                write_text(child, out);
+            }
+        }
+        Node::Element(_) | Node::Comment(_) | Node::ProcessingInstruction(_) => {}
     }
+}
+
+/// How many characters of a paragraph's text a node inside it holds.
+fn length(node: &Node) -> usize {
+    let mut out = String::new();
+    write_text(node, &mut out);
+    out.chars().count()
 }
 
 /// A paragraph cut down to a range of its text, as it is carried to be put

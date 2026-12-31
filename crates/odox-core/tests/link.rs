@@ -203,3 +203,53 @@ fn at_the_meeting_of_two_links_the_caret_is_in_the_second() {
     let (_, _, href) = odox_core::edit::link_at(paragraph, 6).expect("a link");
     assert_eq!(href, "https://b.example");
 }
+
+#[test]
+fn a_link_from_inside_a_named_range_leaves_its_id_on_one_part() {
+    let mut root = content(r#"<text:p>a<text:meta xml:id="m1">one two</text:meta> b</text:p>"#);
+    make_link(
+        &mut root,
+        (&[0, 0, 0], 5),
+        (&[0, 0, 0], 10),
+        "https://a.example",
+    )
+    .expect("made");
+    assert_eq!(
+        written(&root).matches("m1").count(),
+        1,
+        "{}",
+        written(&root)
+    );
+}
+
+#[test]
+fn a_link_over_an_anchor_with_no_address_holds_no_other() {
+    let mut root = content("<text:p>one <text:a>two</text:a> three</text:p>");
+    make_link(
+        &mut root,
+        (&[0, 0, 0], 2),
+        (&[0, 0, 0], 10),
+        "https://a.example",
+    )
+    .expect("made");
+    let written = written(&root);
+    assert_eq!(written.matches("<text:a").count(), 1, "{written}");
+    assert_eq!(text(root.at(&[0, 0, 0]).expect("it")), "one two three");
+}
+
+#[test]
+fn spaces_in_a_web_address_are_encoded_and_in_a_places_name_kept() {
+    let mut root = content("<text:p>word</text:p>");
+    let whole = |root: &mut Element, href: &str| {
+        let path = make_link(root, (&[0, 0, 0], 0), (&[0, 0, 0], 4), href).expect("made");
+        let kept = root.at(&path).and_then(|a| a.attr(&Ns::Xlink, "href"));
+        let kept = kept.expect("an address").to_owned();
+        remove_link(root, &path).expect("taken off");
+        kept
+    };
+    assert_eq!(
+        whole(&mut root, "https://a.example/my file.html"),
+        "https://a.example/my%20file.html"
+    );
+    assert_eq!(whole(&mut root, "#My Heading"), "#My Heading");
+}

@@ -6,6 +6,7 @@
 
 use super::block::declares;
 use super::{Refused, cut, is_paragraph, links, merge_text, text};
+use std::collections::HashSet;
 use std::ops::Range;
 
 use crate::xml::{Element, Node, Ns};
@@ -22,6 +23,54 @@ pub fn followable(href: &str) -> bool {
                 .iter()
                 .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
     })
+}
+
+/// An address as a document holds it: a web page's or a mail address's
+/// spaces are encoded, and a place in the document is as it is named.
+fn written(href: &str) -> String {
+    if href.starts_with('#') {
+        href.to_owned()
+    } else {
+        href.replace(' ', "%20")
+    }
+}
+
+/// Take off the ids that name something already.
+fn drop_ids(element: &mut Element, taken: &HashSet<String>) {
+    for child in &mut element.children {
+        if let Node::Element(child) = child {
+            child
+                .attrs
+                .retain(|a| !(super::is_id(a) && taken.contains(&*a.value)));
+            drop_ids(child, taken);
+        }
+    }
+}
+
+fn collect_ids(element: &Element, into: &mut HashSet<String>) {
+    for child in element.elements() {
+        let ids = child.attrs.iter().filter(|a| super::is_id(a));
+        into.extend(ids.map(|a| a.value.clone()));
+        collect_ids(child, into);
+    }
+}
+
+/// Put what each `text:a` holds in its place: a link holds no other, and one
+/// with an address is refused before.
+fn unwrap_links(element: &mut Element) {
+    let mut children = Vec::with_capacity(element.children.len());
+    for mut child in std::mem::take(&mut element.children) {
+        if let Node::Element(inner) = &mut child {
+            unwrap_links(inner);
+            if inner.is(&Ns::Text, "a") {
+                children.append(&mut inner.children);
+                continue;
+            }
+        }
+        children.push(child);
+    }
+    element.children = children;
+    merge_text(element);
 }
 
 /// Make the range of a paragraph from one place to another a link.
@@ -64,7 +113,7 @@ pub fn make_link(
     let mut link = Element::new("", "a", Ns::Text);
     link.name = content.name_for(&Ns::Text, "a");
     link.set_attr(content.name_for(&Ns::Xlink, "type"), "simple");
-    link.set_attr(content.name_for(&Ns::Xlink, "href"), href);
+    link.set_attr(content.name_for(&Ns::Xlink, "href"), written(href));
     let paragraph = content.at_mut(path).ok_or(Refused::NotFound)?;
     let mut head = paragraph.clone();
     cut(&mut head, start..length, |at| at > start);
@@ -76,6 +125,12 @@ pub fn make_link(
     for part in [&mut head, &mut middle, &mut tail] {
         merge_text(part);
     }
+    let mut ids = HashSet::new();
+    for part in [&mut head, &mut middle, &mut tail] {
+        drop_ids(part, &ids);
+        collect_ids(part, &mut ids);
+    }
+    unwrap_links(&mut middle);
     link.children = middle.children;
     link.self_closing = link.children.is_empty();
     let at = head.children.len();
@@ -106,7 +161,7 @@ pub fn set_link(
         .at_mut(link)
         .filter(|e| e.is(&Ns::Text, "a"))
         .ok_or(Refused::NotFound)?;
-    element.set_attr(name, href);
+    element.set_attr(name, written(href));
     let (from, to, with) = difference(&text(element), shown);
     if from != to || !with.is_empty() {
         super::replace(element, from..to, &with);
@@ -165,12 +220,7 @@ pub fn link_at(paragraph: &Element, at: usize) -> Option<(Vec<usize>, Range<usiz
             } else if super::is_inline_container(element) {
                 walk(element, start, at, path, found);
             } else {
-                *start += text(&Element {
-                    children: vec![child.clone()],
-                    ..parent.clone()
-                })
-                .chars()
-                .count();
+                *start += super::length(child);
             }
             path.pop();
         }
