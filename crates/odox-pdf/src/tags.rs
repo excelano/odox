@@ -68,6 +68,28 @@ impl Tree {
         })
     }
 
+    /// Whether a group of a kind is in the tree, inside one of another kind
+    /// where that is asked.
+    #[cfg(test)]
+    pub(crate) fn has(
+        &self,
+        kind: fn(&TagKind) -> bool,
+        inside: Option<fn(&TagKind) -> bool>,
+    ) -> bool {
+        self.groups.iter().enumerate().any(|(id, group)| {
+            kind(&group.kind)
+                && inside.is_none_or(|inside| {
+                    self.groups.iter().any(|outer| {
+                        inside(&outer.kind)
+                            && outer
+                                .children
+                                .iter()
+                                .any(|c| matches!(c, Child::Node(n) if *n == id))
+                    })
+                })
+        })
+    }
+
     /// The tree krilla writes, given the identifier each piece of content was
     /// drawn under. A piece that was never drawn is left out, and so is a
     /// group left with nothing in it.

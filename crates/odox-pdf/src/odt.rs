@@ -834,6 +834,48 @@ mod tests {
     }
 
     #[test]
+    fn a_caption_and_code_are_tagged_as_what_they_are() {
+        use krilla::tagging::TagKind;
+        let options = Options {
+            title: "Untitled".to_owned(),
+            language: "en-US".to_owned(),
+            untitled_slide: "Slide {number}".to_owned(),
+            today: (2026, 1, 1),
+            creator: None,
+            accept_shortfalls: false,
+        };
+        let tree = |document: &TextDocument| {
+            lay_out(document, &options, &mut Faces::new())
+                .expect("laid out")
+                .tree
+        };
+        let plain = tree(&with_note_in("<text:p>Body text</text:p>"));
+        assert!(!plain.has(|k| matches!(k, TagKind::Caption(_)), None));
+        assert!(!plain.has(|k| matches!(k, TagKind::Code(_)), None));
+
+        let mut document = with_note_in(
+            r#"<text:p text:style-name="Mine">Table 1</text:p><text:p text:style-name="Preformatted_20_Text">let x = 1;</text:p>"#,
+        );
+        for (name, parent) in [
+            ("Caption", ""),
+            ("Mine", "Caption"),
+            ("Preformatted_20_Text", ""),
+        ] {
+            let style = format!(
+                r#"<style:style xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}"/>"#
+            );
+            let style = odox_core::xml::parse(style.as_bytes(), "test").expect("well formed");
+            document.document.styles.add(&style);
+        }
+        let tagged = tree(&document);
+        assert!(tagged.has(|k| matches!(k, TagKind::Caption(_)), None));
+        assert!(tagged.has(
+            |k| matches!(k, TagKind::Code(_)),
+            Some(|k| matches!(k, TagKind::P(_)))
+        ));
+    }
+
+    #[test]
     fn a_pdf_names_the_program_that_made_it() {
         let document = with_note_in("<text:p>Body text</text:p>");
         for (creator, said) in [(None, "Odox Text"), (Some("waddle".to_owned()), "waddle")] {

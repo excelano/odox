@@ -1531,7 +1531,9 @@ is left out too. The speaker's notes are not exported.
 structure tree is built during layout, in reading order. Headings are H1 to H6,
 numbered by their depth among the headings above them, so that the first is a
 level 1 and none skips a level as PDF/UA asks; a document numbered without gaps
-keeps its own numbers, and what is drawn is not changed. Paragraphs are P;
+keeps its own numbers, and what is drawn is not changed. Paragraphs are P, one
+in the `Caption` style or a style based on it is a Caption, and one in
+`Preformatted Text` or a style based on it is Code inside its P;
 lists are L, LI, Lbl and LBody with their numbering; tables are Table, TR, TH
 for the header rows and TD, with column and row spans, and an empty cell is
 still a cell. A picture is a Figure with its alternative text. A link to an

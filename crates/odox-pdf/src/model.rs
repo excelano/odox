@@ -40,8 +40,18 @@ pub(crate) enum Block {
     Note(Note),
 }
 
+/// What a paragraph is, by the style it has or that style is based on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Role {
+    Body,
+    Caption,
+    Code,
+}
+
 /// A paragraph or a heading.
 pub(crate) struct Paragraph {
+    /// What it is, where its style says.
+    pub role: Role,
     /// The heading level, for a heading.
     pub heading: Option<u8>,
     /// Its characters, as drawn.
@@ -172,6 +182,7 @@ impl Paragraph {
     /// A line of text in one style and nothing else: a list label.
     pub(crate) fn plain(text: &str, style: &Style) -> Self {
         Self {
+            role: Role::Body,
             heading: None,
             text: text.to_owned(),
             runs: vec![Run {
@@ -388,6 +399,24 @@ impl Reader<'_> {
         self.document.styles.resolve(family, name)
     }
 
+    fn role(&self, element: &Element) -> Role {
+        let Some(name) = element.attr(&Ns::Text, "style-name") else {
+            return Role::Body;
+        };
+        let based_on = |ancestor| {
+            self.document
+                .styles
+                .is_based_on(&Family::Paragraph, name, ancestor)
+        };
+        if based_on("Caption") {
+            Role::Caption
+        } else if based_on("Preformatted_20_Text") {
+            Role::Code
+        } else {
+            Role::Body
+        }
+    }
+
     fn paragraph(&mut self, element: &Element, into: &mut Vec<Block>) {
         let properties = self.style_of(element, &Family::Paragraph);
         let hidden_field = element
@@ -437,6 +466,7 @@ impl Reader<'_> {
         let points = |length: Option<Length>| length.map_or(0.0, Length::points);
         let p = &properties.paragraph;
         into.push(Block::Paragraph(Paragraph {
+            role: self.role(element),
             heading: edit::heading_level(element),
             text: text.text,
             runs: text.runs,

@@ -23,7 +23,7 @@ use odox_core::{Border, Color, Edges, Measure, TextAlign, bidi};
 
 use crate::Refusal;
 use crate::fonts::Faces;
-use crate::model::{Block, Cell, Figure, List, Note, Paragraph, Style, Table, TextBox};
+use crate::model::{Block, Cell, Figure, List, Note, Paragraph, Role, Style, Table, TextBox};
 use crate::tags::{LeafId, NodeId, Tree};
 use crate::text::{self, Glyph};
 
@@ -437,9 +437,13 @@ impl<'a> Layout<'a> {
                 Some(paragraph.text.trim().to_owned()),
             )
             .into(),
+            None if paragraph.role == Role::Caption => Tag::Caption.into(),
             None => Tag::P.into(),
         };
-        let node = self.tree.group(parent, kind);
+        let mut node = self.tree.group(parent, kind);
+        if level.is_none() && paragraph.role == Role::Code {
+            node = self.tree.group(Some(node), Tag::Code);
+        }
         let mut glyphs = text::shape(paragraph, self.faces)?;
 
         let body = (width - paragraph.left - paragraph.right).max(1.0);

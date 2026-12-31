@@ -1445,6 +1445,13 @@ impl Styles {
         chain
     }
 
+    /// Whether a style is another, or is based on it.
+    pub fn is_based_on(&self, family: &Family, name: &str, ancestor: &str) -> bool {
+        self.chain(family, name)
+            .iter()
+            .any(|style| style.name == ancestor)
+    }
+
     /// The family the properties of a cell's text come from: a cell style's
     /// `style:parent-style-name` chain carries the paragraph and text
     /// properties, so a cell resolves in one call.
