@@ -11,6 +11,7 @@ use egui_richedit::{Model, Selection};
 use odox_core::Document;
 use odox_core::doc::{PageSetup, TextDocument};
 use odox_core::words::Count;
+use odox_ui::count::Counts;
 use odox_ui::find::{Match, Options, Replaced, in_paragraphs};
 use odox_ui::i18n::{fill, t};
 use odox_ui::link_dialog::LinkQuestion;
@@ -21,7 +22,7 @@ use odox_ui::picture_question::PictureQuestion;
 use odox_ui::toolbar::{self, Command, MenuState};
 use odox_ui::{
     Caret, Editing, Export, Flow, FlowModel, Found, Notice, PageEditor, Pictures, View, Zoom,
-    count, fonts, marks, page_editor,
+    fonts, marks, page_editor,
 };
 
 const MARGIN: f32 = 24.0;
@@ -153,7 +154,7 @@ impl Scroll {
 #[derive(Default)]
 struct Counted {
     of: Option<(u64, Option<Selection<Vec<usize>>>)>,
-    whole: Count,
+    counts: Counts,
     selected: Option<Count>,
 }
 
@@ -171,10 +172,10 @@ impl Counted {
         }
         let selection = of.as_ref().and_then(|(_, s)| s.as_ref());
         if self.of.as_ref().is_none_or(|(r, _)| *r != revision) {
-            self.whole = count::in_paragraphs(body);
+            self.counts.read(body);
         }
         self.selected = selection.map(|s| {
-            count::between(
+            self.counts.between(
                 body,
                 (&s.anchor.paragraph, s.anchor.offset),
                 (&s.focus.paragraph, s.focus.offset),
@@ -184,31 +185,29 @@ impl Counted {
     }
 
     fn show(&self, ui: &mut Ui) {
+        let whole = self.counts.whole();
         let (words, characters) = match self.selected {
             Some(selected) => (
                 fill(
                     t("Words: {selected} of {total}"),
                     &[
                         ("selected", &selected.words.to_string()),
-                        ("total", &self.whole.words.to_string()),
+                        ("total", &whole.words.to_string()),
                     ],
                 ),
                 fill(
                     t("Characters: {selected} of {total}"),
                     &[
                         ("selected", &selected.characters.to_string()),
-                        ("total", &self.whole.characters.to_string()),
+                        ("total", &whole.characters.to_string()),
                     ],
                 ),
             ),
             None => (
-                fill(
-                    t("Words: {words}"),
-                    &[("words", &self.whole.words.to_string())],
-                ),
+                fill(t("Words: {words}"), &[("words", &whole.words.to_string())]),
                 fill(
                     t("Characters: {characters}"),
-                    &[("characters", &self.whole.characters.to_string())],
+                    &[("characters", &whole.characters.to_string())],
                 ),
             ),
         };
