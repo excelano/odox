@@ -57,6 +57,7 @@ pub(crate) fn shape(paragraph: &Paragraph, faces: &mut Faces) -> Result<Vec<Glyp
         // character the previous one's face also has stays with it, so that a
         // combining mark is shaped with the letter it sits on.
         let mut segments: Vec<(Range<usize>, usize, bool)> = Vec::new();
+        let mut boxed = false;
         let text = &paragraph.text[run.range.clone()];
         for (offset, character) in text.char_indices() {
             let at = run.range.start + offset;
@@ -65,8 +66,11 @@ pub(crate) fn shape(paragraph: &Paragraph, faces: &mut Faces) -> Result<Vec<Glyp
                 continue;
             }
             let character = if character == '\t' { ' ' } else { character };
+            let after_box = std::mem::take(&mut boxed);
             let face = match segments.last() {
-                Some((range, face, _)) if range.end == at && faces.covers(*face, character) => {
+                Some((range, face, _))
+                    if !after_box && range.end == at && faces.covers(*face, character) =>
+                {
                     *face
                 }
                 _ if faces.covers(primary, character) => primary,
@@ -74,7 +78,8 @@ pub(crate) fn shape(paragraph: &Paragraph, faces: &mut Faces) -> Result<Vec<Glyp
                     Some(face) => face,
                     None => {
                         faces.miss(character)?;
-                        primary
+                        boxed = true;
+                        faces.with_box(primary, run.style.variant)
                     }
                 },
             };
@@ -381,8 +386,8 @@ mod tests {
         assert_eq!(broken("", 30.0, 30.0), [""]);
     }
 
-    fn tabbed(text: &str, tabs: Vec<odox_core::TabStop>) -> (Vec<f32>, HashMap<usize, char>) {
-        let style = crate::model::Style {
+    fn style() -> crate::model::Style {
+        crate::model::Style {
             family: String::new(),
             variant: odox_fonts::Variant::default(),
             size: 12.0,
@@ -393,8 +398,11 @@ mod tests {
             strike: false,
             rise: 0.0,
             link: None,
-        };
-        let mut paragraph = Paragraph::plain(text, &style);
+        }
+    }
+
+    fn tabbed(text: &str, tabs: Vec<odox_core::TabStop>) -> (Vec<f32>, HashMap<usize, char>) {
+        let mut paragraph = Paragraph::plain(text, &style());
         paragraph.tabs = tabs;
         paragraph.tab_distance = 50.0;
         let mut shaped = glyphs(text);
@@ -405,6 +413,51 @@ mod tests {
             .map(|g| g.advance)
             .collect();
         (advances, leaders)
+    }
+
+    #[test]
+    fn a_character_no_face_has_is_drawn_as_a_box_in_a_font_without_one() {
+        let style = crate::model::Style {
+            family: "Liberation Serif".to_owned(),
+            ..style()
+        };
+        let mut faces = Faces::accepting_missing(true);
+        let own = faces.request(&style.family, style.variant).expect("a face");
+        let text = "a\u{FDD8}\u{FDD8} b";
+        let shaped = shape(&Paragraph::plain(text, &style), &mut faces).expect("shaped");
+        let drawn = |glyph: &Glyph| {
+            let face = faces.get(glyph.face);
+            let face = rustybuzz::ttf_parser::Face::parse(&face.data, face.index).expect("a face");
+            let mut outline = Points(0);
+            face.outline_glyph(rustybuzz::ttf_parser::GlyphId(glyph.id), &mut outline);
+            outline.0 > 0
+        };
+        let missing: Vec<_> = shaped.iter().filter(|g| g.id == 0).collect();
+        assert_eq!(missing.len(), 2);
+        assert!(missing.iter().all(|glyph| drawn(glyph)), "a box, not a gap");
+        assert!(
+            shaped.iter().filter(|g| g.id != 0).all(|g| g.face == own),
+            "the rest stays in its own font"
+        );
+    }
+
+    /// Counts the points of an outline.
+    struct Points(usize);
+
+    impl rustybuzz::ttf_parser::OutlineBuilder for Points {
+        fn move_to(&mut self, _: f32, _: f32) {
+            self.0 += 1;
+        }
+        fn line_to(&mut self, _: f32, _: f32) {
+            self.0 += 1;
+        }
+        fn quad_to(&mut self, _: f32, _: f32, _: f32, _: f32) {
+            self.0 += 1;
+        }
+        fn curve_to(&mut self, _: f32, _: f32, _: f32, _: f32, _: f32, _: f32) {
+            self.0 += 1;
+        }
+        fn close(&mut self) {}
     }
 
     fn stop(at: f32, kind: TabKind, leader: Option<char>) -> odox_core::TabStop {

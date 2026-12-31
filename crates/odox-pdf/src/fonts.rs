@@ -61,6 +61,7 @@ pub(crate) struct Faces {
     requested: HashMap<(String, Variant), usize>,
     fallbacks: HashMap<(char, Variant), Option<usize>>,
     coverage: HashMap<(usize, char), bool>,
+    boxes: HashMap<(usize, Variant), usize>,
     pub substituted: Vec<Substitution>,
     /// The characters no face has, where they are drawn rather than refused.
     pub missing: Vec<char>,
@@ -82,6 +83,7 @@ impl Faces {
             requested: HashMap::new(),
             fallbacks: HashMap::new(),
             coverage: HashMap::new(),
+            boxes: HashMap::new(),
             substituted: Vec::new(),
             missing: Vec::new(),
             accept_missing,
@@ -165,6 +167,30 @@ impl Faces {
         found
     }
 
+    /// The face that draws the box for a character no face has: the one asked
+    /// for, or where its glyph for a missing character is empty, the first
+    /// that draws one.
+    pub(crate) fn with_box(&mut self, face: usize, variant: Variant) -> usize {
+        if let Some(&found) = self.boxes.get(&(face, variant)) {
+            return found;
+        }
+        let own = &self.faces[face];
+        let found = if draws_box(&own.data, own.index) {
+            face
+        } else {
+            let candidates: Vec<fontdb::ID> = odox_fonts::faces_with(&self.database, ' ', variant)
+                .filter(|&id| self.database.with_face_data(id, draws_box).unwrap_or(false))
+                .take(8)
+                .collect();
+            candidates
+                .into_iter()
+                .find_map(|id| self.load(id))
+                .unwrap_or(face)
+        };
+        self.boxes.insert((face, variant), found);
+        found
+    }
+
     /// Load a face, once, unless it may not be embedded.
     fn load(&mut self, id: fontdb::ID) -> Option<usize> {
         if let Some(&face) = self.loaded.get(&id) {
@@ -211,6 +237,14 @@ impl Faces {
             .and_then(|(&id, _)| self.family_of(id))
             .unwrap_or_default()
     }
+}
+
+/// Whether a face draws anything for a character it lacks.
+fn draws_box(data: &[u8], index: u32) -> bool {
+    ttf_parser::Face::parse(data, index)
+        .ok()
+        .and_then(|face| face.glyph_bounding_box(ttf_parser::GlyphId(0)))
+        .is_some_and(|bounds| bounds.width() > 0 && bounds.height() > 0)
 }
 
 /// Whether a face's licence lets it travel inside a document: not restricted,
