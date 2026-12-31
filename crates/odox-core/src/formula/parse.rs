@@ -19,19 +19,58 @@ use crate::formula::Error;
 ///
 /// The formula is in another namespace, or uses something this does not read.
 pub fn parse(formula: &str) -> Result<Expr, Unsupported> {
-    let body = formula
-        .strip_prefix("of:")
-        .unwrap_or(formula)
-        .trim_start()
-        .strip_prefix('=')
-        .ok_or(Unsupported)?;
-    let tokens = tokens(body)?;
-    let mut parser = Parser { tokens, at: 0 };
-    let expr = parser.comparison()?;
-    if parser.at == parser.tokens.len() {
-        Ok(expr)
-    } else {
-        Err(Unsupported)
+    Movable::read(formula)?.at(0, 0)
+}
+
+/// A formula read once, to be worked out at many cells: its relative
+/// references go with it, and its absolute ones stay, as
+/// [`shifted`](super::shifted) moves its text.
+#[derive(Debug)]
+pub(crate) struct Movable {
+    tokens: Vec<Token>,
+}
+
+impl Movable {
+    pub(crate) fn read(formula: &str) -> Result<Self, Unsupported> {
+        let body = formula
+            .strip_prefix("of:")
+            .unwrap_or(formula)
+            .trim_start()
+            .strip_prefix('=')
+            .ok_or(Unsupported)?;
+        Ok(Self {
+            tokens: tokens(body)?,
+        })
+    }
+
+    /// Whether it reads the same at every cell.
+    pub(crate) fn is_fixed(&self) -> bool {
+        !self.tokens.iter().any(|token| match token {
+            Token::Bracket(bracket) => std::iter::once(&bracket.first)
+                .chain(&bracket.last)
+                .any(|end| !end.fixed_row || !end.fixed_column),
+            _ => false,
+        })
+    }
+
+    /// The formula as it reads from a cell `rows` down and `columns` across
+    /// from where it was written.
+    pub(crate) fn at(&self, rows: isize, columns: isize) -> Result<Expr, Unsupported> {
+        let tokens = self
+            .tokens
+            .iter()
+            .map(|token| match token {
+                Token::Bracket(bracket) => bracket.at(rows, columns),
+                token => token.clone(),
+            })
+            .collect();
+        let mut parser = Parser { tokens, at: 0 };
+        let expr = parser.comparison()?;
+        if parser.at == parser.tokens.len() {
+            Ok(expr)
+        } else {
+            Err(Unsupported)
+        }
     }
 }
 
@@ -39,6 +78,9 @@ pub fn parse(formula: &str) -> Result<Expr, Unsupported> {
 enum Token {
     Number(f64),
     Text(String),
+    /// A reference as it is written, which [`Movable::at`] makes a
+    /// `Reference` or an `Error`.
+    Bracket(Bracket),
     Reference(Reference),
     Name(String),
     Error(Error),
@@ -69,10 +111,7 @@ fn tokens(source: &str) -> Result<Vec<Token>, Unsupported> {
                 i += 1;
             }
             '"' => out.push(Token::Text(quoted(&chars, &mut i)?)),
-            '[' => out.push(match reference(&bracketed(&chars, &mut i)?)? {
-                Some(reference) => Token::Reference(reference),
-                None => Token::Error(Error::Name),
-            }),
+            '[' => out.push(Token::Bracket(bracket(&bracketed(&chars, &mut i)?)?)),
             '#' => {
                 let rest: String = chars[i..].iter().collect();
                 let (error, length) = Error::ALL
@@ -189,11 +228,82 @@ fn number(chars: &[char], i: &mut usize) -> Result<f64, Unsupported> {
         .map_err(|_| Unsupported)
 }
 
-/// What is inside a reference's brackets: `.A1`, `$Sheet.$A$1`,
-/// `'A sheet'.A1:.B2`, or `None` for one that names a cell past the sheet's
-/// last row or column, or row zero, which `LibreOffice` reads as a name it does
-/// not know.
-fn reference(inside: &str) -> Result<Option<Reference>, Unsupported> {
+/// One end of a reference as it is written: the sheet it names, if any, and
+/// the cell, counting from zero, which may be off the sheet.
+#[derive(Debug, Clone, PartialEq)]
+struct End {
+    sheet: Option<String>,
+    row: isize,
+    column: isize,
+    fixed_row: bool,
+    fixed_column: bool,
+}
+
+impl End {
+    /// The cell from a cell `rows` down and `columns` across from where the
+    /// end was written, or `None` where it is off the sheet.
+    fn at(&self, rows: isize, columns: isize) -> Option<Address> {
+        let (row, column) = self.moved(rows, columns);
+        Some(Address {
+            row: usize::try_from(row).ok().filter(|row| *row < MAX_ROWS)?,
+            column: usize::try_from(column)
+                .ok()
+                .filter(|column| *column < MAX_COLUMNS)?,
+        })
+    }
+
+    fn moved(&self, rows: isize, columns: isize) -> (isize, isize) {
+        let along = |at: isize, fixed: bool, by: isize| {
+            if fixed { at } else { at.saturating_add(by) }
+        };
+        (
+            along(self.row, self.fixed_row, rows),
+            along(self.column, self.fixed_column, columns),
+        )
+    }
+}
+
+/// A reference as it is written, to one cell or to a range.
+#[derive(Debug, Clone, PartialEq)]
+struct Bracket {
+    first: End,
+    last: Option<End>,
+}
+
+impl Bracket {
+    /// The reference from a cell `rows` down and `columns` across. One moved
+    /// off the sheet's top or left edge is `#REF!`, and one past its last row
+    /// or column is a name `LibreOffice` does not know.
+    fn at(&self, rows: isize, columns: isize) -> Token {
+        let last = self.last.as_ref().unwrap_or(&self.first);
+        let (Some(from), Some(to)) = (self.first.at(rows, columns), last.at(rows, columns)) else {
+            let before = [&self.first, last].into_iter().any(|end| {
+                let (row, column) = end.moved(rows, columns);
+                row < 0 || column < 0
+            });
+            return Token::Error(if before && (rows, columns) != (0, 0) {
+                Error::Reference
+            } else {
+                Error::Name
+            });
+        };
+        Token::Reference(Reference {
+            sheet: self.first.sheet.clone(),
+            from: Address {
+                row: from.row.min(to.row),
+                column: from.column.min(to.column),
+            },
+            to: Address {
+                row: from.row.max(to.row),
+                column: from.column.max(to.column),
+            },
+        })
+    }
+}
+
+/// Read what is inside a reference's brackets: `.A1`, `$Sheet.$A$1`,
+/// `'A sheet'.A1:.B2`.
+fn bracket(inside: &str) -> Result<Bracket, Unsupported> {
     let mut parts = Vec::new();
     let mut quoted = false;
     let mut start = 0;
@@ -209,38 +319,20 @@ fn reference(inside: &str) -> Result<Option<Reference>, Unsupported> {
     }
     parts.push(&inside[start..]);
     match parts.as_slice() {
-        [one] => {
-            let (sheet, address) = address(one)?;
-            Ok(address.map(|address| Reference {
-                sheet,
-                from: address,
-                to: address,
-            }))
-        }
-        [first, last] => {
-            let (sheet, from) = address(first)?;
-            let (Some(from), (_, Some(to))) = (from, address(last)?) else {
-                return Ok(None);
-            };
-            Ok(Some(Reference {
-                sheet,
-                from: Address {
-                    row: from.row.min(to.row),
-                    column: from.column.min(to.column),
-                },
-                to: Address {
-                    row: from.row.max(to.row),
-                    column: from.column.max(to.column),
-                },
-            }))
-        }
+        [one] => Ok(Bracket {
+            first: end(one)?,
+            last: None,
+        }),
+        [first, last] => Ok(Bracket {
+            first: end(first)?,
+            last: Some(end(last)?),
+        }),
         _ => Err(Unsupported),
     }
 }
 
-/// One end of a reference: the sheet it names, if any, and the cell, `None`
-/// where it is past the sheet's last row or column.
-fn address(text: &str) -> Result<(Option<String>, Option<Address>), Unsupported> {
+/// Read one end of a reference.
+fn end(text: &str) -> Result<End, Unsupported> {
     let mut quoted = false;
     let mut dot = None;
     for (at, c) in text.char_indices() {
@@ -259,29 +351,29 @@ fn address(text: &str) -> Result<(Option<String>, Option<Address>), Unsupported>
     } else {
         Some(sheet.to_owned())
     };
-    let cell: String = text[dot + 1..].chars().filter(|c| *c != '$').collect();
-    let letters: String = cell.chars().take_while(char::is_ascii_alphabetic).collect();
-    let digits = &cell[letters.len()..];
+    let cell = &text[dot + 1..];
+    let written = cell.trim_start_matches('$');
+    let letters = written
+        .find(|c: char| !c.is_ascii_alphabetic())
+        .unwrap_or(written.len());
+    let (letters, rest) = written.split_at(letters);
+    let digits = rest.trim_start_matches('$');
     if letters.is_empty() || digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
         return Err(Unsupported);
     }
-    let column = letters
-        .to_ascii_uppercase()
-        .bytes()
-        .try_fold(0usize, |n, b| {
-            Some(n * 26 + usize::from(b - b'A') + 1).filter(|n| *n <= MAX_COLUMNS)
-        });
-    let row = digits
-        .parse::<usize>()
-        .ok()
-        .filter(|row| (1..=MAX_ROWS).contains(row));
-    Ok((
+    let column = letters.to_ascii_uppercase().bytes().fold(0isize, |n, b| {
+        n.saturating_mul(26)
+            .saturating_add(isize::from(b - b'A') + 1)
+    });
+    // Too many digits to count is past the last row, like any other row there.
+    let row = digits.parse::<isize>().unwrap_or(isize::MAX);
+    Ok(End {
         sheet,
-        column.zip(row).map(|(column, row)| Address {
-            row: row - 1,
-            column: column - 1,
-        }),
-    ))
+        row: row - 1,
+        column: column - 1,
+        fixed_row: rest.starts_with('$'),
+        fixed_column: cell.starts_with('$'),
+    })
 }
 
 /// Whether a name is a cell, or a range of them, with an end past the sheet's
@@ -290,8 +382,8 @@ fn address(text: &str) -> Result<(Option<String>, Option<Address>), Unsupported>
 fn past_the_grid(name: &str) -> bool {
     let ends: Option<Vec<Option<Address>>> = name
         .split(':')
-        .map(|end| match address(&format!(".{end}")) {
-            Ok((None, cell)) => Some(cell),
+        .map(|name| match end(&format!(".{name}")) {
+            Ok(end) if end.sheet.is_none() => Some(end.at(0, 0)),
             _ => None,
         })
         .collect();
@@ -415,5 +507,60 @@ impl Parser {
             }
             _ => Err(Unsupported),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Error, Expr, Movable, Unsupported, parse};
+    use crate::formula::shifted;
+
+    /// A formula read once and moved is the formula its moved text reads as.
+    #[test]
+    fn a_formula_moved_reads_as_its_moved_text_does() {
+        for formula in [
+            "of:=[.A1]>[.$B$1]",
+            "of:=SUM([.A1:.B2])+[.$C3]*[.D$4]",
+            "of:=SUM([.B5:.$A$2])",
+            "of:=[$Data.$A2]&\"[.A1]\"&['A sheet'.Z1:.AA9]",
+            "of:=IF([.C3];;[.XFD1048576])",
+            "of:=[.XFE1]+[.A1048577]",
+            "of:=1+2",
+        ] {
+            for (rows, columns) in [(0, 0), (1, 0), (0, 1), (7, 30), (-1, 0), (0, -2), (-3, -3)] {
+                assert_eq!(
+                    Movable::read(formula).and_then(|f| f.at(rows, columns)),
+                    parse(&shifted(formula, rows, columns)),
+                    "{formula} moved {rows}, {columns}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_row_with_too_many_digits_to_count_is_past_the_grid_wherever_it_moves() {
+        let formula = Movable::read("of:=[.A99999999999999999999]").expect("read");
+        for (rows, columns) in [(0, 0), (1, 0), (-1, 0)] {
+            assert_eq!(formula.at(rows, columns), Ok(Expr::Error(Error::Name)));
+        }
+    }
+
+    #[test]
+    fn a_formula_that_cannot_be_read_cannot_be_read_wherever_it_moves() {
+        for formula in ["of:=SUM([.B:.B])", "of:=[.A1"] {
+            for (rows, columns) in [(0, 0), (1, 1), (-1, -2)] {
+                let moved = Movable::read(formula).and_then(|f| f.at(rows, columns));
+                assert_eq!(moved, Err(Unsupported), "{formula}");
+            }
+        }
+    }
+
+    #[test]
+    fn only_a_formula_with_no_relative_reference_is_fixed() {
+        let fixed = |formula: &str| Movable::read(formula).expect("read").is_fixed();
+        assert!(fixed("of:=10"));
+        assert!(fixed("of:=[.$A$1]+SUM([$Data.$B$2:.$C$3])"));
+        assert!(!fixed("of:=[.$A1]"));
+        assert!(!fixed("of:=SUM([.$A$1:.B$2])"));
     }
 }

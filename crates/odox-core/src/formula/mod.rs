@@ -25,6 +25,7 @@ pub(crate) use eval::{
     GREGORIAN, approx, civil as eval_civil, is_volatile, iso_day, julian, read_iso_day,
     serial as eval_serial,
 };
+pub(crate) use parse::Movable;
 pub use parse::parse;
 pub use shift::shifted;
 pub use typed::{to_stored, to_typed};

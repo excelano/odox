@@ -17,7 +17,7 @@ use super::recalc::held;
 use super::{Cell, Sheet, SheetDocument};
 use crate::Family;
 use crate::doc::refs::{read_area, split_addresses};
-use crate::formula::{self, Address, Cells, Expr};
+use crate::formula::{self, Address, Cells, Expr, Movable};
 use crate::style::Styles;
 use crate::xml::{Element, Ns};
 
@@ -56,16 +56,15 @@ enum Test {
 #[derive(Debug)]
 enum Expression {
     Fixed(Option<Expr>),
-    Relative(String),
+    Relative(Movable),
 }
 
 impl Expression {
     fn new(text: &str) -> Self {
-        let stored = format!("of:={text}");
-        if formula::shifted(&stored, 1, 1) == stored {
-            Self::Fixed(formula::parse(&stored).ok())
-        } else {
-            Self::Relative(stored)
+        match Movable::read(&format!("of:={text}")) {
+            Ok(formula) if formula.is_fixed() => Self::Fixed(formula.at(0, 0).ok()),
+            Ok(formula) => Self::Relative(formula),
+            Err(_) => Self::Fixed(None),
         }
     }
 }
@@ -294,18 +293,15 @@ fn work_out(
     let moved;
     let parsed = match expression {
         Expression::Fixed(parsed) => parsed.as_ref()?,
-        Expression::Relative(stored) => {
+        Expression::Relative(formula) => {
             let offset = |to: usize, from: usize| {
                 isize::try_from(to)
                     .ok()?
                     .checked_sub(isize::try_from(from).ok()?)
             };
-            let shifted = formula::shifted(
-                stored,
-                offset(at.row, base.row)?,
-                offset(at.column, base.column)?,
-            );
-            moved = formula::parse(&shifted).ok()?;
+            moved = formula
+                .at(offset(at.row, base.row)?, offset(at.column, base.column)?)
+                .ok()?;
             &moved
         }
     };
