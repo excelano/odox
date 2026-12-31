@@ -57,7 +57,6 @@ const SUGGESTIONS: usize = 5;
 const REMEMBERED: usize = 4096;
 
 /// A dictionary for one language: being read, read, or not there.
-#[derive(Clone)]
 enum Loaded {
     Reading,
     Ready(Arc<Lexicon>),
@@ -158,20 +157,6 @@ impl Speller {
             }
         });
         None
-    }
-
-    /// The dictionary for a language, read now where it has not been.
-    pub fn dictionary(&self, tag: &str) -> Option<Arc<Lexicon>> {
-        let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(Loaded::Ready(dictionary)) = loaded.get(tag) {
-            return Some(Arc::clone(dictionary));
-        }
-        let read = self.read(tag);
-        loaded.insert(tag.to_owned(), read.clone());
-        match read {
-            Loaded::Ready(dictionary) => Some(dictionary),
-            _ => None,
-        }
     }
 
     fn read(&self, tag: &str) -> Loaded {
@@ -382,11 +367,28 @@ pub fn wrong_in(
 }
 
 /// A word a right click asked about: where it is drawn, what it is, and what
-/// its dictionary would put instead.
+/// its dictionary would put instead, once that has been worked out.
 struct Asked {
     range: Range<usize>,
     word: String,
-    offered: Vec<String>,
+    offered: Arc<OnceLock<Vec<String>>>,
+}
+
+/// Work out what a dictionary would put in place of a word on a thread of its
+/// own, and wake the window when it is there.
+fn suggested(
+    speller: &'static Speller,
+    lexicon: Arc<Lexicon>,
+    word: String,
+    ctx: egui::Context,
+) -> Arc<OnceLock<Vec<String>>> {
+    let offered = Arc::new(OnceLock::new());
+    let answer = Arc::clone(&offered);
+    std::thread::spawn(move || {
+        let _ = answer.set(speller.suggest(&lexicon, &word));
+        ctx.request_repaint();
+    });
+    offered
 }
 
 /// Draw a red wave under each wrong word of a galley drawn at `origin`, and on
@@ -423,7 +425,7 @@ pub fn mark(
             .and_then(|(range, language)| {
                 let word: String = chars.get(range.clone())?.iter().collect();
                 let dictionary = speller.for_language(language)?;
-                let offered = speller.suggest(&dictionary, &word);
+                let offered = suggested(speller, dictionary, word.clone(), ui.ctx().clone());
                 Some(Arc::new(Asked {
                     range: range.clone(),
                     word,
@@ -440,13 +442,21 @@ pub fn mark(
     let hit = ui.data(|data| data.get_temp::<Arc<Asked>>(asked))?;
     let mut chosen = None;
     response.context_menu(|ui| {
-        for offered in &hit.offered {
+        // The menu opened as wide as the spinner needed.
+        ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+        // A long compound can take seconds, and the rest of the menu does
+        // not wait for it.
+        let offered = hit.offered.get();
+        if offered.is_none() {
+            ui.spinner();
+        }
+        for offered in offered.into_iter().flatten() {
             if ui.button(offered).clicked() {
                 chosen = Some((hit.range.clone(), offered.clone()));
                 ui.close();
             }
         }
-        if !hit.offered.is_empty() {
+        if offered.is_none_or(|offered| !offered.is_empty()) {
             ui.separator();
         }
         if ui.button(crate::i18n::t("Add to dictionary")).clicked() {
@@ -659,11 +669,19 @@ fn addresses(text: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::Speller;
+    use super::{Lexicon, Loaded, Speller};
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     fn dictionaries() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packaging/dictionaries/en_US")
+    }
+
+    fn dictionary(speller: &Speller, tag: &str) -> Option<Arc<Lexicon>> {
+        match speller.read(tag) {
+            Loaded::Ready(dictionary) => Some(dictionary),
+            _ => None,
+        }
     }
 
     fn words(text: &str, ranges: &[std::ops::Range<usize>]) -> Vec<String> {
@@ -677,7 +695,7 @@ mod tests {
     #[test]
     fn finds_misspelled_word() {
         let speller = Speller::new(vec![dictionaries()], None);
-        let dictionary = speller.dictionary("en-US").expect("en_US");
+        let dictionary = dictionary(&speller, "en-US").expect("en_US");
         let text = "This sentense is spelled well enough.";
         assert_eq!(words(text, &speller.check(&dictionary, text)), ["sentense"]);
         assert!(
@@ -690,15 +708,15 @@ mod tests {
     #[test]
     fn language_falls_back_to_language_only() {
         let speller = Speller::new(vec![dictionaries()], None);
-        assert!(speller.dictionary("en-GB").is_some());
-        assert!(speller.dictionary("en").is_some());
+        assert!(dictionary(&speller, "en-GB").is_some());
+        assert!(dictionary(&speller, "en").is_some());
     }
 
     #[test]
     fn unknown_language_checks_nothing() {
         let speller = Speller::new(vec![dictionaries()], None);
-        assert!(speller.dictionary("xx-YY").is_none());
-        assert!(speller.dictionary("zxx").is_none());
+        assert!(dictionary(&speller, "xx-YY").is_none());
+        assert!(dictionary(&speller, "zxx").is_none());
     }
 
     #[test]
@@ -706,7 +724,7 @@ mod tests {
         let file = std::env::temp_dir().join(format!("odox-words-{}.txt", std::process::id()));
         let _ = std::fs::remove_file(&file);
         let speller = Speller::new(vec![dictionaries()], Some(file.clone()));
-        let dictionary = speller.dictionary("en-US").expect("en_US");
+        let dictionary = dictionary(&speller, "en-US").expect("en_US");
         let text = "Odox reads it.";
         assert_eq!(words(text, &speller.check(&dictionary, text)), ["Odox"]);
         speller.add("Odox").expect("added");
@@ -725,7 +743,7 @@ mod tests {
     #[test]
     fn numbers_and_urls_skipped() {
         let speller = Speller::new(vec![dictionaries()], None);
-        let dictionary = speller.dictionary("en-US").expect("en_US");
+        let dictionary = dictionary(&speller, "en-US").expect("en_US");
         let text = "See https://exmple.com/pagez or mail sombody@exmple.org about 3rd and 42x.";
         assert_eq!(
             speller.check(&dictionary, text),
@@ -738,7 +756,7 @@ mod tests {
         let german =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packaging/dictionaries/de_DE");
         let speller = Speller::new(vec![german], None);
-        let dictionary = speller.dictionary("de-DE").expect("de_DE");
+        let dictionary = dictionary(&speller, "de-DE").expect("de_DE");
         let text = "Die Straße ist naß und die Strase lang, die Häuser und Bäume alt.";
         assert_eq!(
             words(text, &speller.check(&dictionary, text)),
@@ -774,7 +792,7 @@ mod tests {
     #[test]
     fn words_in_another_script_are_not_checked() {
         let speller = Speller::new(vec![dictionaries()], None);
-        let dictionary = speller.dictionary("en-US").expect("en_US");
+        let dictionary = dictionary(&speller, "en-US").expect("en_US");
         let text = "Hello 你好世界 and 日本語のテキスト and مرحبا wrold.";
         assert_eq!(words(text, &speller.check(&dictionary, text)), ["wrold"]);
     }
@@ -805,10 +823,10 @@ mod tests {
         let bundled =
             PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../packaging/dictionaries");
         let speller = Speller::new(super::bundled(&bundled), None);
-        assert!(speller.dictionary("en-US").is_some());
-        assert!(speller.dictionary("de-DE").is_some());
+        assert!(dictionary(&speller, "en-US").is_some());
+        assert!(dictionary(&speller, "de-DE").is_some());
         assert!(
-            speller.dictionary("de-AT").is_some(),
+            dictionary(&speller, "de-AT").is_some(),
             "the language's other country"
         );
     }
@@ -816,7 +834,7 @@ mod tests {
     #[test]
     fn an_added_word_is_taken_in_capitals_too() {
         let speller = Speller::new(vec![dictionaries()], None);
-        let dictionary = speller.dictionary("en-US").expect("en_US");
+        let dictionary = dictionary(&speller, "en-US").expect("en_US");
         speller.add("Odox").expect("added");
         speller.add("zorbing").expect("added");
         let text = "Odox ODOX odox zorbing Zorbing ZORBING";
@@ -829,7 +847,7 @@ mod tests {
             std::env::temp_dir().join(format!("odox-shared-words-{}.txt", std::process::id()));
         let _ = std::fs::remove_file(&file);
         let this = Speller::new(vec![dictionaries()], Some(file.clone()));
-        let dictionary = this.dictionary("en-US").expect("en_US");
+        let dictionary = dictionary(&this, "en-US").expect("en_US");
         let text = "Quuxly";
         assert_eq!(words(text, &this.check(&dictionary, text)), ["Quuxly"]);
         let other = Speller::new(vec![dictionaries()], Some(file.clone()));
