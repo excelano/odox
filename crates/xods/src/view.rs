@@ -14,6 +14,7 @@ use odox_core::doc::{
 };
 use odox_core::edit::html;
 use odox_core::formula;
+use odox_core::language::Languages;
 use odox_core::{Document, Refused};
 use odox_ui::find::{Match, Options, Replaced, ranges, replace_ranges};
 use odox_ui::format::{self, DEFAULT_SIZE};
@@ -575,14 +576,14 @@ fn spell_cell(
     response: &egui::Response,
     output: &egui::text_edit::TextEditOutput,
     text: &str,
-    language: Option<&str>,
+    languages: &Languages,
     zoom: f32,
 ) -> Option<(std::ops::Range<usize>, String)> {
     if text.starts_with('=') {
         return None;
     }
     odox_ui::spell::Speller::shared().wake(ui.ctx());
-    let wrong = odox_ui::spell::wrong_in(text, &[(0, language.map(ToOwned::to_owned))], &[]);
+    let wrong = odox_ui::spell::wrong_in(text, &[(0, languages.clone())], &[]);
     odox_ui::spell::mark(
         ui,
         (response, response.interact_pointer_pos()),
@@ -2212,7 +2213,7 @@ impl SheetView {
                             &response,
                             &output,
                             &editor.text,
-                            style.text.language.as_deref(),
+                            &style.text.languages,
                             zoom,
                         ) {
                             let mut chars: Vec<char> = editor.text.chars().collect();

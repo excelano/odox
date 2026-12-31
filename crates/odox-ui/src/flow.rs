@@ -29,6 +29,7 @@ use eframe::egui::{
     vec2,
 };
 use egui_richedit::{Laid, OffsetMap, ParagraphJob};
+use odox_core::language::Languages;
 use odox_core::{
     Border, Document, Element, Family, Gradient, Node, Ns, Offset, Properties, SMALL_CAPS, TabKind,
     TextAlign, TextProperties, Tiling, bidi,
@@ -322,9 +323,9 @@ pub struct Flow<'a> {
     /// A word the spell check's menu replaced: the paragraph, the
     /// characters, and what to put there, for the view to do.
     pub corrected: Option<(Vec<usize>, Range<usize>, String)>,
-    /// Where each language begins in the paragraph being laid out, by drawn
-    /// character, as its runs say.
-    spoken: std::cell::RefCell<Vec<(usize, Option<String>)>>,
+    /// Where text in other languages begins in the paragraph being laid out,
+    /// by drawn character, as its runs say.
+    spoken: std::cell::RefCell<Vec<(usize, Languages)>>,
     /// The document's tracked changes, given by [`Self::track`] or read the
     /// first time a paragraph asks.
     tracked: std::cell::OnceCell<Rc<Tracked>>,
@@ -979,8 +980,8 @@ impl Flow<'_> {
         small.font_id.size *= SMALL_CAPS;
         let put = |job: &mut ParagraphJob, shown: &str, model_len: usize| {
             let mut spoken = self.spoken.borrow_mut();
-            if spoken.last().map(|(_, language)| language) != Some(&inherited.language) {
-                spoken.push((job.drawn_len(), inherited.language.clone()));
+            if spoken.last().map(|(_, languages)| languages) != Some(&inherited.languages) {
+                spoken.push((job.drawn_len(), inherited.languages.clone()));
             }
             drop(spoken);
             let same_length = shown.chars().count() == model_len;

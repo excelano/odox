@@ -38,6 +38,7 @@ pub mod draw;
 pub mod edit;
 mod error;
 pub mod formula;
+pub mod language;
 mod locale;
 mod locales;
 mod meta;

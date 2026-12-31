@@ -472,10 +472,15 @@ so an installation nobody has configured has no file.
 
 **Spelling is checked in edit mode** (`spell.rs`), with Hunspell dictionaries
 read by `spellbook`, which is pure Rust. A paragraph is checked in the language
-each of its runs is in, `fo:language` and `fo:country` resolved through the
-styles as any text property is, and a cell in its style's; `zxx` is no language
-and is not checked, and neither is a formula. A language tag finds `de_AT`, then
-`de`, then the first `de_` of any country. Linux reads the dictionaries the
+each of its runs is in, resolved through the styles as any text property is, and
+a cell in its style's. A run states a language for each of three kinds of
+letters, `fo:language` for Western text and `style:language-asian` and
+`style:language-complex` for the others, each with its script and country, and a
+word is checked in the one its first letter calls for. `zxx` is no language and
+is not checked, and neither is a formula, nor a word in a script written without
+spaces, such as Chinese or Thai. A language tag finds `de_AT`, then `de`, then
+the first `de_` of any country; one with a script, `sr-Latn-RS`, finds
+`sr_Latn_RS`, `sr_Latn` or `sr-Latn` before those. Linux reads the dictionaries the
 system has, under `/usr/share/hunspell` and `/usr/share/myspell`, and the
 person's own under `~/.local/share/hunspell`; Windows reads them from a
 `dictionaries` folder beside the executable and macOS from the bundle's

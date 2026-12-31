@@ -21,5 +21,5 @@ fn styles() -> Styles {
 fn a_paragraph_is_in_the_language_its_styles_name() {
     let styles = styles();
     let resolved = styles.resolve(&Family::Paragraph, "Standard");
-    assert_eq!(resolved.text.language.as_deref(), Some("en-US"));
+    assert_eq!(resolved.text.languages.western.as_deref(), Some("en-US"));
 }

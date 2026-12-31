@@ -19,6 +19,7 @@ use std::io::Write as _;
 mod codepages;
 
 use eframe::egui;
+use odox_core::language::{Languages, Letters};
 /// A dictionary, with the scripts its letters are written in.
 pub struct Lexicon {
     dictionary: spellbook::Dictionary,
@@ -39,13 +40,16 @@ impl Lexicon {
 }
 
 /// Which script a letter is in, as the start of its Unicode block, Latin's
-/// several blocks taken as one.
+/// several blocks taken as one, and so for the other scripts that have
+/// several.
 fn script(c: char) -> u32 {
     let point = u32::from(c);
     match point {
         0..=0x024F | 0x1E00..=0x1EFF => 0,
         0x0370..=0x03FF | 0x1F00..=0x1FFF => 0x0370,
         0x0400..=0x052F => 0x0400,
+        0x0600..=0x06FF | 0x0750..=0x077F | 0xFB50..=0xFDFF | 0xFE70..=0xFEFE => 0x0600,
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xAC00..=0xD7FF => 0x1100,
         _ => point & !0x7F,
     }
 }
@@ -342,25 +346,76 @@ fn blanked(drawn: &str, gaps: &[Range<usize>]) -> Vec<char> {
         .collect()
 }
 
+/// Whether a word is in a script written without spaces between words, where
+/// the stretches between word boundaries are not words a dictionary holds.
+fn unspaced(word: &str) -> bool {
+    word.chars().any(|c| {
+        matches!(
+            u32::from(c),
+            0x0E00..=0x0EFF
+                | 0x1000..=0x109F
+                | 0x1780..=0x17FF
+                | 0x2E80..=0x312F
+                | 0x3190..=0xA4CF
+                | 0xF900..=0xFAFF
+                | 0x20000..=0x3FFFF
+        )
+    })
+}
+
+/// The words of a text its dictionaries do not know, each checked in the
+/// language stated for its letters and answered with it. `misspelled` is what
+/// one language's dictionary does not know of the text.
+fn wrong_words(
+    text: &str,
+    languages: &Languages,
+    misspelled: impl Fn(&str, &str) -> Vec<Range<usize>>,
+) -> Vec<(Range<usize>, String)> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut wrong: Vec<(Range<usize>, String)> = Letters::ALL
+        .into_iter()
+        .filter(|&letters| {
+            chars
+                .iter()
+                .any(|&c| c.is_alphabetic() && Letters::of(c) == letters)
+        })
+        .filter_map(|letters| Some((letters, languages.of(letters)?)))
+        .flat_map(|(letters, language)| {
+            misspelled(text, language)
+                .into_iter()
+                .filter(|range| {
+                    let word: String = chars[range.clone()].iter().collect();
+                    Letters::of_word(&word) == letters && !unspaced(&word)
+                })
+                .map(|range| (range, language.to_owned()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    wrong.sort_by_key(|(range, _)| range.start);
+    wrong
+}
+
 /// The words of a drawn text its dictionaries do not know, each with its
-/// language, where each language begins at a drawn character; what `gaps`
-/// covers is not words.
+/// language, where text in other languages begins at a drawn character; what
+/// `gaps` covers is not words.
 pub fn wrong_in(
     drawn: &str,
-    spoken: &[(usize, Option<String>)],
+    spoken: &[(usize, Languages)],
     gaps: &[Range<usize>],
 ) -> Vec<(Range<usize>, String)> {
     let speller = Speller::shared();
     let chars = blanked(drawn, gaps);
     let mut wrong = Vec::new();
-    for (index, (start, language)) in spoken.iter().enumerate() {
+    for (index, (start, languages)) in spoken.iter().enumerate() {
         let end = spoken.get(index + 1).map_or(chars.len(), |next| next.0);
-        let Some(language) = language.as_deref().filter(|_| *start < end) else {
+        if *start >= end {
             continue;
-        };
+        }
         let part: String = chars[*start..end].iter().collect();
-        for range in speller.misspelled(&part, language) {
-            wrong.push((start + range.start..start + range.end, language.to_owned()));
+        for (range, language) in
+            wrong_words(&part, languages, |text, tag| speller.misspelled(text, tag))
+        {
+            wrong.push((start + range.start..start + range.end, language));
         }
     }
     wrong
@@ -563,12 +618,15 @@ fn bundled(root: &Path) -> Vec<PathBuf> {
 }
 
 /// The affix and word files for a language tag: `de_AT` for `de-AT`, then
-/// `de`, then the first `de_` of any country.
+/// `de`, then the first `de_` of any country. A tag that names a script, as
+/// `sr-Latn-RS` does, first finds the dictionary named for that script.
 fn find(folders: &[PathBuf], tag: &str) -> Option<(PathBuf, PathBuf)> {
     let mut parts = tag.split(['-', '_']);
     let language = parts
         .next()
         .filter(|language| !language.is_empty() && *language != "zxx")?;
+    let mut parts = parts.peekable();
+    let script = parts.next_if(|part| part.len() == 4);
     let country = parts.next();
     let pair = |folder: &Path, stem: &str| {
         let (aff, dic) = (
@@ -577,9 +635,18 @@ fn find(folders: &[PathBuf], tag: &str) -> Option<(PathBuf, PathBuf)> {
         );
         (aff.is_file() && dic.is_file()).then_some((aff, dic))
     };
-    let mut stems: Vec<String> = country
-        .map(|country| format!("{language}_{country}"))
+    let mut stems: Vec<String> = script
         .into_iter()
+        .flat_map(|script| {
+            country
+                .map(|country| format!("{language}_{script}_{country}"))
+                .into_iter()
+                .chain([
+                    format!("{language}_{script}"),
+                    format!("{language}-{script}"),
+                ])
+        })
+        .chain(country.map(|country| format!("{language}_{country}")))
         .chain(std::iter::once(language.to_owned()))
         .collect();
     for folder in folders {
@@ -669,7 +736,7 @@ fn addresses(text: &str) -> Vec<Range<usize>> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Lexicon, Loaded, Speller};
+    use super::{Languages, Lexicon, Loaded, Speller};
     use std::path::PathBuf;
     use std::sync::Arc;
 
@@ -710,6 +777,70 @@ mod tests {
         let speller = Speller::new(vec![dictionaries()], None);
         assert!(dictionary(&speller, "en-GB").is_some());
         assert!(dictionary(&speller, "en").is_some());
+    }
+
+    #[test]
+    fn a_script_in_the_tag_finds_its_own_dictionary() {
+        let folder = std::env::temp_dir().join(format!("odox-scripts-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder");
+        for (stem, letters, word) in [("sr_RS", "реч", "реч"), ("sr-Latn", "reč", "reč")] {
+            std::fs::write(
+                folder.join(format!("{stem}.aff")),
+                format!("SET UTF-8\nTRY {letters}\n"),
+            )
+            .expect("written");
+            std::fs::write(folder.join(format!("{stem}.dic")), format!("1\n{word}\n"))
+                .expect("written");
+        }
+        let speller = Speller::new(vec![folder.clone()], None);
+        let text = "reč rec реч рец";
+        for (tag, wrong) in [
+            ("sr-Latn-RS", "rec"),
+            ("sr-RS", "рец"),
+            ("sr-Cyrl-RS", "рец"),
+        ] {
+            let dictionary = dictionary(&speller, tag).expect(tag);
+            assert_eq!(
+                words(text, &speller.check(&dictionary, text)),
+                [wrong],
+                "{tag}"
+            );
+        }
+        std::fs::remove_dir_all(&folder).expect("removed");
+    }
+
+    #[test]
+    fn each_word_is_checked_in_the_language_of_its_letters() {
+        let languages = Languages {
+            western: Some("en-US".to_owned()),
+            asian: Some("ko-KR".to_owned()),
+            complex: Some("he-IL".to_owned()),
+        };
+        let text = "word שלום 한국어 漢字";
+        let every = |text: &str, _: &str| odox_core::words::word_ranges(text);
+        let wrong = super::wrong_words(text, &languages, every);
+        let found: Vec<(String, &str)> = wrong
+            .iter()
+            .map(|(range, language)| {
+                (
+                    words(text, std::slice::from_ref(range)).remove(0),
+                    language.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("word".to_owned(), "en-US"),
+                ("שלום".to_owned(), "he-IL"),
+                ("한국어".to_owned(), "ko-KR"),
+            ]
+        );
+        let western = Languages {
+            western: Some("en-US".to_owned()),
+            ..Languages::default()
+        };
+        assert_eq!(super::wrong_words(text, &western, every).len(), 1);
     }
 
     #[test]
