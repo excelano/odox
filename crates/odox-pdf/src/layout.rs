@@ -1039,7 +1039,15 @@ impl<'a> Layout<'a> {
                         header
                             .iter()
                             .map(|piece| Piece {
-                                items: piece.items.iter().cloned().map(Item::decoration).collect(),
+                                items: piece
+                                    .items
+                                    .iter()
+                                    .filter(|item| {
+                                        !matches!(item, Item::Link { .. } | Item::Empty { .. })
+                                    })
+                                    .cloned()
+                                    .map(Item::decoration)
+                                    .collect(),
                                 ..piece.clone()
                             })
                             .collect(),

@@ -759,6 +759,26 @@ mod tests {
     }
 
     #[test]
+    fn a_header_row_drawn_again_may_hold_an_empty_cell_or_a_link() {
+        let options = Options {
+            title: "Untitled".to_owned(),
+            language: "en-US".to_owned(),
+            untitled_slide: "Slide {number}".to_owned(),
+            today: (2026, 1, 1),
+            printing: false,
+        };
+        let link = r#"<text:a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://example.com/">Name</text:a>"#;
+        let rows = "<table:table-row><table:table-cell><text:p>Row</text:p></table:table-cell></table:table-row>".repeat(100);
+        for header in ["", link] {
+            let document = with_note_in(&format!(
+                "<table:table><table:table-column/><table:table-header-rows><table:table-row><table:table-cell><text:p>{header}</text:p></table:table-cell></table:table-row></table:table-header-rows>{rows}</table:table>"
+            ));
+            assert!(page_texts(&document).len() > 1, "the table runs on");
+            assert!(export(&document, &options).is_ok(), "header {header:?}");
+        }
+    }
+
+    #[test]
     fn a_header_turned_on_here_is_printed() {
         let mut document = with_note_in("<text:p>Body text</text:p>");
         document.set_header(true).expect("on");
