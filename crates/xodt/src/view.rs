@@ -518,6 +518,7 @@ impl View for TextView {
             self.counted.update(body, editing.revision(), selection);
         }
         self.scroll.paging(ui, keys, &self.counted);
+        let counted_at = editing.revision();
 
         let content = &document.document.content;
         if !self.changes.at(content, editing.revision()).is_empty() {
@@ -666,6 +667,10 @@ impl View for TextView {
         });
         self.scroll.record(ui, &output, scale, anchor);
         self.found.drawn();
+        // An edit made in this frame came after its count was drawn.
+        if editing.revision() != counted_at {
+            ui.ctx().request_repaint();
+        }
     }
 
     fn side_at_start(&self) -> bool {
