@@ -313,11 +313,7 @@ pub struct Flow<'a> {
     /// A tracked change's box was used: the change, and whether it is to be
     /// accepted, for the view to do.
     pub decided: Option<(String, bool)>,
-    /// The paragraphs, by their place among those the flow draws, that a
-    /// slideshow's builds have not shown yet: laid out, so the others keep
-    /// their places, and not seen.
-    pub veiled: Vec<usize>,
-    /// How far the flow is through what [`Self::veiled`] names.
+    /// The paragraphs a slideshow's builds have not shown yet.
     veil: Veil,
     /// A word the spell check's menu replaced: the paragraph, the
     /// characters, and what to put there, for the view to do.
@@ -342,11 +338,13 @@ pub struct Flow<'a> {
     detached: bool,
 }
 
-/// Where a flow is among the paragraphs it veils.
+/// The paragraphs a flow lays out, so that the others keep their places, and
+/// does not show.
 #[derive(Default)]
 struct Veil {
-    /// How many paragraphs the flow has drawn so far.
-    counted: usize,
+    /// Which they are, by identity: a repeated cell draws one several times,
+    /// and a covered one not at all.
+    over: Vec<*const Element>,
     /// Inside a veiled paragraph: laid out, and neither seen nor answering
     /// the pointer.
     hiding: bool,
@@ -387,7 +385,6 @@ impl<'a> Flow<'a> {
             turned: None,
             marks: false,
             decided: None,
-            veiled: Vec::new(),
             veil: Veil::default(),
             corrected: None,
             spoken: std::cell::RefCell::new(Vec::new()),
@@ -611,10 +608,14 @@ impl Flow<'_> {
         }
     }
 
+    /// Lay these paragraphs of what is drawn out without showing them.
+    pub fn veil<'e>(&mut self, paragraphs: impl Iterator<Item = &'e Element>) {
+        self.veil.over = paragraphs.map(std::ptr::from_ref).collect();
+    }
+
     /// One paragraph or heading, with an optional list label drawn in its margin.
     fn paragraph(&mut self, ui: &mut Ui, element: &Element, width: f32, label: Option<&str>) {
-        let veiled = self.veiled.contains(&self.veil.counted);
-        self.veil.counted += 1;
+        let veiled = self.veil.over.contains(&std::ptr::from_ref(element));
         let was = self.veil.hiding;
         self.veil.hiding = was || veiled;
         let opacity = ui.opacity();
@@ -2361,6 +2362,46 @@ mod tests {
         });
         output.textures_delta.clear();
         answer.expect("the frame ran")
+    }
+
+    /// A build that hides the paragraph after a table with a repeated cell
+    /// and a covered one hides that paragraph and nothing else.
+    #[test]
+    fn a_veiled_paragraph_is_found_past_repeated_and_covered_cells() {
+        let bytes = odox_core::blank::text("en-US");
+        let document = Document::read(&bytes, ANY).expect("a blank document");
+        let source = r#"<w xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"><table:table><table:table-column table:number-columns-repeated="4"/><table:table-row><table:table-cell table:number-columns-repeated="2"><text:p>twice</text:p></table:table-cell><table:table-cell table:number-columns-spanned="2"><text:p>wide</text:p></table:table-cell><table:covered-table-cell><text:p>under</text:p></table:covered-table-cell></table:table-row></table:table><text:p>hidden</text:p><text:p>after</text:p></w>"#;
+        let blocks = odox_core::xml::parse(source.as_bytes(), "test").expect("well formed");
+        let ctx = Context::default();
+        let mut pictures = Pictures::default();
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
+            let mut flow = Flow::new(&document, &mut pictures, 1.0);
+            let all = odox_core::doc::paragraphs(&blocks);
+            flow.veil(all.into_iter().filter(|p| edit::text(p) == "hidden"));
+            flow.blocks(ui, &blocks, 600.0);
+        });
+        output.textures_delta.clear();
+        let mut seen = Vec::new();
+        for clipped in &output.shapes {
+            clipped.shape.visit_text(&mut seen);
+        }
+        assert_eq!(seen, ["twice", "twice", "wide", "after"]);
+    }
+
+    trait VisitText {
+        fn visit_text(&self, into: &mut Vec<String>);
+    }
+
+    impl VisitText for eframe::egui::Shape {
+        fn visit_text(&self, into: &mut Vec<String>) {
+            match self {
+                Self::Vec(shapes) => shapes.iter().for_each(|shape| shape.visit_text(into)),
+                Self::Text(text) if text.opacity_factor > 0.0 => {
+                    into.push(text.galley.text().to_owned());
+                }
+                _ => {}
+            }
+        }
     }
 
     /// A paragraph's text in one format, wrapped at `width`.

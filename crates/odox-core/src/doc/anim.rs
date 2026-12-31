@@ -212,13 +212,9 @@ fn has_id(element: &Element, id: &str) -> bool {
 /// How many paragraphs the shape at a page index holds; a group, whose
 /// members are each drawn alone, holds none of its own.
 fn paragraph_count(page: &Element, shape: usize) -> usize {
-    let mut paragraphs = Vec::new();
-    if let Some((_, shape)) = page.elements_indexed().find(|(i, _)| *i == shape)
-        && !shape.is(&Ns::Draw, "g")
-    {
-        paragraphs_of(shape, &mut paragraphs);
-    }
-    paragraphs.len()
+    page.elements_indexed()
+        .find(|(index, element)| *index == shape && !element.is(&Ns::Draw, "g"))
+        .map_or(0, |(_, shape)| paragraphs(shape).len())
 }
 
 /// The shape or paragraph on a page that an id names. A group is found
@@ -233,16 +229,21 @@ fn resolve(page: &Element, id: &str) -> Option<Target> {
             if shape.is(&Ns::Draw, "g") {
                 return None;
             }
-            let mut paragraphs = Vec::new();
-            paragraphs_of(shape, &mut paragraphs);
-            paragraphs
+            paragraphs(shape)
                 .iter()
                 .position(|paragraph| has_id(paragraph, id))
                 .map(|paragraph| Target::Paragraph(index, paragraph))
         })
 }
 
-/// A shape's paragraphs and headings, in the order they are drawn.
+/// A shape's paragraphs and headings in document order, as
+/// [`Steps::veiled`] counts them.
+pub fn paragraphs(shape: &Element) -> Vec<&Element> {
+    let mut paragraphs = Vec::new();
+    paragraphs_of(shape, &mut paragraphs);
+    paragraphs
+}
+
 fn paragraphs_of<'a>(element: &'a Element, paragraphs: &mut Vec<&'a Element>) {
     for child in element.elements() {
         if child.is(&Ns::Text, "p") || child.is(&Ns::Text, "h") {

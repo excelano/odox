@@ -806,7 +806,15 @@ impl Canvas<'_> {
             flow.page = page_editor;
             flow.turned = turned;
             flow.marks = self.marks && !measuring;
-            flow.veiled.clone_from(&self.veiled);
+            if !self.veiled.is_empty() {
+                flow.veil(
+                    odox_core::doc::paragraphs(&label.content)
+                        .into_iter()
+                        .enumerate()
+                        .filter(|(index, _)| self.veiled.contains(index))
+                        .map(|(_, paragraph)| paragraph),
+                );
+            }
             flow.find = self.find.clone().filter(|_| prefix.is_some() && !measuring);
             if let Some(prefix) = prefix {
                 flow.start_at(prefix.clone());
