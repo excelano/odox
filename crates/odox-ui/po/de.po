@@ -7,7 +7,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: odox\n"
 "Report-Msgid-Bugs-To: https://github.com/excelano/odox/issues\n"
-"POT-Creation-Date: 2026-11-24 17:40-0600\n"
+"POT-Creation-Date: 2026-12-31 13:36-0600\n"
 "PO-Revision-Date: 2026-09-14 09:00-0500\n"
 "Last-Translator: David M. Anderson <david.anderson@excelano.com>\n"
 "Language-Team: German\n"
@@ -43,10 +43,10 @@ msgstr "&Als PDF/UA exportieren…"
 msgid "&Print…"
 msgstr "&Drucken …"
 
-#: crates/odox-ui/src/export.rs:157 crates/odox-ui/src/export.rs:367
-#: crates/odox-ui/src/shell.rs:407 crates/odox-ui/src/shell.rs:457
-#: crates/odox-ui/src/shell.rs:525 crates/odox-ui/src/shell.rs:661
-#: crates/odox-ui/src/shell.rs:754 crates/odox-ui/src/shell.rs:770
+#: crates/odox-ui/src/export.rs:157 crates/odox-ui/src/export.rs:368
+#: crates/odox-ui/src/shell.rs:404 crates/odox-ui/src/shell.rs:454
+#: crates/odox-ui/src/shell.rs:523 crates/odox-ui/src/shell.rs:659
+#: crates/odox-ui/src/shell.rs:752 crates/odox-ui/src/shell.rs:768
 msgid "Untitled"
 msgstr "Ohne Titel"
 
@@ -80,7 +80,7 @@ msgstr ""
 "{family} darf nicht eingebettet werden, daher wurde stattdessen {used} "
 "verwendet."
 
-#: crates/odox-ui/src/export.rs:280 crates/odox-ui/src/shell.rs:707
+#: crates/odox-ui/src/export.rs:280 crates/odox-ui/src/shell.rs:705
 msgid "{file} could not be saved: {reason}"
 msgstr "{file} konnte nicht gespeichert werden: {reason}"
 
@@ -100,37 +100,37 @@ msgstr "PDF/UA-Dokument"
 msgid "Slide {number}"
 msgstr "Folie {number}"
 
-#: crates/odox-ui/src/export.rs:394
+#: crates/odox-ui/src/export.rs:395
 msgid "{count} pictures still say nothing in place of what they show."
 msgstr "{count} Bilder haben noch keine Beschreibung dessen, was sie zeigen."
 
-#: crates/odox-ui/src/export.rs:398
+#: crates/odox-ui/src/export.rs:399
 msgid "No font for {family} on this computer may be embedded in a PDF."
 msgstr ""
 "Keine Schrift für {family} auf diesem Computer darf in ein PDF eingebettet "
 "werden."
 
-#: crates/odox-ui/src/export.rs:402
+#: crates/odox-ui/src/export.rs:403
 msgid "No font on this computer has the character {character}."
 msgstr "Keine Schrift auf diesem Computer enthält das Zeichen {character}."
 
-#: crates/odox-ui/src/export.rs:406
+#: crates/odox-ui/src/export.rs:407
 msgid "There is nothing to print: nothing in the document is shown."
 msgstr "Es gibt nichts zu drucken: Im Dokument wird nichts angezeigt."
 
-#: crates/odox-ui/src/export.rs:409
+#: crates/odox-ui/src/export.rs:410
 msgid "There is nothing to export: nothing in the document is shown."
 msgstr "Es gibt nichts zu exportieren: Im Dokument wird nichts angezeigt."
 
-#: crates/odox-ui/src/export.rs:412
+#: crates/odox-ui/src/export.rs:413
 msgid "The PDF could not be written: {reason}"
 msgstr "Das PDF konnte nicht geschrieben werden: {reason}"
 
-#: crates/odox-ui/src/export.rs:428
+#: crates/odox-ui/src/export.rs:429
 msgid "Describe the pictures"
 msgstr "Bilder beschreiben"
 
-#: crates/odox-ui/src/export.rs:430
+#: crates/odox-ui/src/export.rs:431
 msgid ""
 "A PDF/UA file says what each picture shows to someone who cannot see it, or "
 "that it is decoration and shows nothing they need. These pictures say "
@@ -140,29 +140,29 @@ msgstr ""
 "zeigt, oder dass es nur Schmuck ist und nichts Nötiges zeigt. Diese Bilder "
 "sagen noch keines von beiden."
 
-#: crates/odox-ui/src/export.rs:461 crates/odox-ui/src/picture_question.rs:71
+#: crates/odox-ui/src/export.rs:462 crates/odox-ui/src/picture_question.rs:71
 msgid "What the picture shows"
 msgstr "Was das Bild zeigt"
 
-#: crates/odox-ui/src/export.rs:464 crates/odox-ui/src/picture_question.rs:78
+#: crates/odox-ui/src/export.rs:465 crates/odox-ui/src/picture_question.rs:78
 msgid "Decoration only"
 msgstr "Nur Schmuck"
 
-#: crates/odox-ui/src/export.rs:475
+#: crates/odox-ui/src/export.rs:476
 msgid "Export"
 msgstr "Exportieren"
 
-#: crates/odox-ui/src/export.rs:480
+#: crates/odox-ui/src/export.rs:481
 msgid "Mark the rest as decoration"
 msgstr "Übrige als Schmuck markieren"
 
-#: crates/odox-ui/src/export.rs:487 crates/odox-ui/src/link_dialog.rs:115
+#: crates/odox-ui/src/export.rs:488 crates/odox-ui/src/link_dialog.rs:115
 #: crates/odox-ui/src/page_setup.rs:113
-#: crates/odox-ui/src/picture_question.rs:84 crates/odox-ui/src/shell.rs:784
+#: crates/odox-ui/src/picture_question.rs:84 crates/odox-ui/src/shell.rs:782
 #: crates/xods/src/format.rs:151 crates/xods/src/view.rs:1326
 #: crates/xods/src/view.rs:1390 crates/xods/src/view.rs:1472
-#: crates/xods/src/view.rs:1689 crates/xodt/src/view.rs:746
-#: crates/xodt/src/view.rs:912
+#: crates/xods/src/view.rs:1689 crates/xodt/src/view.rs:774
+#: crates/xodt/src/view.rs:940
 msgid "Cancel"
 msgstr "Abbrechen"
 
@@ -210,35 +210,35 @@ msgstr "Ersetzen"
 msgid "Replace all"
 msgstr "Alle ersetzen"
 
-#: crates/odox-ui/src/flow.rs:701
+#: crates/odox-ui/src/flow.rs:736
 msgid "Text that reads right to left cannot be edited yet."
 msgstr ""
 "Text, der von rechts nach links läuft, kann noch nicht bearbeitet werden."
 
 #
-#: crates/odox-ui/src/flow.rs:1554
+#: crates/odox-ui/src/flow.rs:1596
 msgid "Inserted"
 msgstr "Eingefügt"
 
 #
-#: crates/odox-ui/src/flow.rs:1555
+#: crates/odox-ui/src/flow.rs:1597
 msgid "Deleted"
 msgstr "Gelöscht"
 
 #
-#: crates/odox-ui/src/flow.rs:1556
+#: crates/odox-ui/src/flow.rs:1598
 msgid "Formatted"
 msgstr "Formatiert"
 
-#: crates/odox-ui/src/flow.rs:1641
+#: crates/odox-ui/src/flow.rs:1683
 msgid "Endnote {number}"
 msgstr "Endnote {number}"
 
-#: crates/odox-ui/src/flow.rs:1643
+#: crates/odox-ui/src/flow.rs:1685
 msgid "Footnote {number}"
 msgstr "Fußnote {number}"
 
-#: crates/odox-ui/src/flow.rs:1756
+#: crates/odox-ui/src/flow.rs:1798
 msgid "Page break"
 msgstr "Seitenumbruch"
 
@@ -248,7 +248,7 @@ msgstr "Datei"
 
 #: crates/odox-ui/src/i18n.rs:104 crates/odox-ui/src/i18n.rs:105
 #: crates/odox-ui/tests/german.rs:34 crates/xodp/src/view.rs:260
-#: crates/xods/src/view.rs:645 crates/xodt/src/view.rs:323
+#: crates/xods/src/view.rs:645 crates/xodt/src/view.rs:342
 msgid "{file} could not be opened: {reason}"
 msgstr "{file} konnte nicht geöffnet werden: {reason}"
 
@@ -311,7 +311,7 @@ msgstr ""
 msgid "Formatting &marks"
 msgstr "&Formatierungszeichen"
 
-#: crates/odox-ui/src/note_popup.rs:76 crates/odox-ui/src/shell.rs:778
+#: crates/odox-ui/src/note_popup.rs:76 crates/odox-ui/src/shell.rs:776
 #: crates/xods/src/view.rs:1464
 msgid "Save"
 msgstr "Speichern"
@@ -388,15 +388,15 @@ msgstr "Diese Datei ist kein PNG- oder JPEG-Bild."
 msgid "Insert a picture"
 msgstr "Bild einfügen"
 
-#: crates/odox-ui/src/picture_question.rs:81 crates/xodt/src/view.rs:741
+#: crates/odox-ui/src/picture_question.rs:81 crates/xodt/src/view.rs:769
 msgid "Insert"
 msgstr "Einfügen"
 
-#: crates/odox-ui/src/print.rs:52
+#: crates/odox-ui/src/print.rs:55
 msgid "no program here opens PDF files"
 msgstr "kein Programm hier öffnet PDF-Dateien"
 
-#: crates/odox-ui/src/print.rs:209
+#: crates/odox-ui/src/print.rs:243
 msgid "the print dialog did not print it"
 msgstr "der Druckdialog hat es nicht gedruckt"
 
@@ -439,179 +439,179 @@ msgstr "Klicken, um einen Titel hinzuzufügen"
 msgid "Click to add text"
 msgstr "Klicken, um Text hinzuzufügen"
 
-#: crates/odox-ui/src/shell.rs:411
+#: crates/odox-ui/src/shell.rs:408
 msgid "{app} stopped before {file} was saved. Open the changes it had?"
 msgstr ""
 "{app} wurde beendet, bevor {file} gespeichert war. Die Änderungen öffnen, "
 "die es enthielt?"
 
-#: crates/odox-ui/src/shell.rs:416
+#: crates/odox-ui/src/shell.rs:413
 msgid "Open"
 msgstr "Öffnen"
 
-#: crates/odox-ui/src/shell.rs:419 crates/odox-ui/src/shell.rs:781
+#: crates/odox-ui/src/shell.rs:416 crates/odox-ui/src/shell.rs:779
 msgid "Discard"
 msgstr "Verwerfen"
 
-#: crates/odox-ui/src/shell.rs:436
+#: crates/odox-ui/src/shell.rs:433
 msgid "The changes to {file} could not be read: {reason}"
 msgstr "Die Änderungen an {file} konnten nicht gelesen werden: {reason}"
 
-#: crates/odox-ui/src/shell.rs:505
+#: crates/odox-ui/src/shell.rs:503
 msgid "{file} could not be read: {reason}"
 msgstr "{file} konnte nicht gelesen werden: {reason}"
 
-#: crates/odox-ui/src/shell.rs:518 crates/odox-ui/src/shell.rs:940
+#: crates/odox-ui/src/shell.rs:516 crates/odox-ui/src/shell.rs:934
 msgid "A new window could not be opened: {reason}"
 msgstr "Ein neues Fenster konnte nicht geöffnet werden: {reason}"
 
-#: crates/odox-ui/src/shell.rs:560
+#: crates/odox-ui/src/shell.rs:558
 msgid "{file} is no longer there."
 msgstr "{file} ist nicht mehr vorhanden."
 
-#: crates/odox-ui/src/shell.rs:588
+#: crates/odox-ui/src/shell.rs:586
 msgid "Open &recent"
 msgstr "&Zuletzt verwendete Dokumente"
 
-#: crates/odox-ui/src/shell.rs:599
+#: crates/odox-ui/src/shell.rs:597
 msgid "&Clear the list"
 msgstr "&Liste löschen"
 
-#: crates/odox-ui/src/shell.rs:774
+#: crates/odox-ui/src/shell.rs:772
 msgid "Save changes to {file}?"
 msgstr "Änderungen an {file} speichern?"
 
-#: crates/odox-ui/src/shell.rs:775
+#: crates/odox-ui/src/shell.rs:773
 msgid "The document has changes that are not saved."
 msgstr "Das Dokument hat ungespeicherte Änderungen."
 
-#: crates/odox-ui/src/shell.rs:977 crates/odox-ui/src/shell.rs:987
+#: crates/odox-ui/src/shell.rs:971 crates/odox-ui/src/shell.rs:981
 msgid "Dismiss"
 msgstr "Ausblenden"
 
-#: crates/odox-ui/src/shell.rs:1011 crates/odox-ui/tests/german.rs:24
+#: crates/odox-ui/src/shell.rs:1005 crates/odox-ui/tests/german.rs:24
 msgid "&File"
 msgstr "&Datei"
 
-#: crates/odox-ui/src/shell.rs:1012
+#: crates/odox-ui/src/shell.rs:1006
 msgid "&New"
 msgstr "&Neu"
 
-#: crates/odox-ui/src/shell.rs:1016 crates/odox-ui/tests/german.rs:25
+#: crates/odox-ui/src/shell.rs:1010 crates/odox-ui/tests/german.rs:25
 msgid "&Open…"
 msgstr "Ö&ffnen …"
 
-#: crates/odox-ui/src/shell.rs:1022 crates/odox-ui/tests/german.rs:26
+#: crates/odox-ui/src/shell.rs:1016 crates/odox-ui/tests/german.rs:26
 msgid "Reloa&d"
 msgstr "Neu ein&lesen"
 
-#: crates/odox-ui/src/shell.rs:1026
+#: crates/odox-ui/src/shell.rs:1020
 msgid "&Close"
 msgstr "S&chließen"
 
-#: crates/odox-ui/src/shell.rs:1032
+#: crates/odox-ui/src/shell.rs:1026
 msgid "&Save"
 msgstr "&Speichern"
 
-#: crates/odox-ui/src/shell.rs:1036
+#: crates/odox-ui/src/shell.rs:1030
 msgid "Save &as…"
 msgstr "Speichern &unter …"
 
-#: crates/odox-ui/src/shell.rs:1044
+#: crates/odox-ui/src/shell.rs:1038
 msgid "&Quit"
 msgstr "&Beenden"
 
-#: crates/odox-ui/src/shell.rs:1049
+#: crates/odox-ui/src/shell.rs:1043
 msgid "&Edit"
 msgstr "&Bearbeiten"
 
-#: crates/odox-ui/src/shell.rs:1053
+#: crates/odox-ui/src/shell.rs:1047
 msgid "&View"
 msgstr "&Ansicht"
 
-#: crates/odox-ui/src/shell.rs:1054
+#: crates/odox-ui/src/shell.rs:1048
 msgid "Zoom &in"
 msgstr "V&ergrößern"
 
-#: crates/odox-ui/src/shell.rs:1057
+#: crates/odox-ui/src/shell.rs:1051
 msgid "Zoom &out"
 msgstr "&Verkleinern"
 
-#: crates/odox-ui/src/shell.rs:1060
+#: crates/odox-ui/src/shell.rs:1054
 msgid "&Actual size"
 msgstr "&Originalgröße"
 
-#: crates/odox-ui/src/shell.rs:1064
+#: crates/odox-ui/src/shell.rs:1058
 msgid "&Fit to the window"
 msgstr "&An das Fenster anpassen"
 
-#: crates/odox-ui/src/shell.rs:1068
+#: crates/odox-ui/src/shell.rs:1062
 msgid "&Show the side panel"
 msgstr "&Seitenleiste anzeigen"
 
-#: crates/odox-ui/src/shell.rs:1079
+#: crates/odox-ui/src/shell.rs:1073
 msgid "{percent}%"
 msgstr "{percent} %"
 
-#: crates/odox-ui/src/shell.rs:1082
+#: crates/odox-ui/src/shell.rs:1076
 msgid "Editing"
 msgstr "Bearbeitung"
 
-#: crates/odox-ui/src/shell.rs:1091
+#: crates/odox-ui/src/shell.rs:1085
 msgid "&Undo"
 msgstr "&Rückgängig"
 
-#: crates/odox-ui/src/shell.rs:1095
+#: crates/odox-ui/src/shell.rs:1089
 msgid "&Redo"
 msgstr "&Wiederholen"
 
-#: crates/odox-ui/src/shell.rs:1100
+#: crates/odox-ui/src/shell.rs:1094
 msgid "&Find…"
 msgstr "&Suchen …"
 
-#: crates/odox-ui/src/shell.rs:1107
+#: crates/odox-ui/src/shell.rs:1101
 msgid "R&eplace…"
 msgstr "&Ersetzen …"
 
-#: crates/odox-ui/src/shell.rs:1115
+#: crates/odox-ui/src/shell.rs:1109
 msgid "Edit &mode"
 msgstr "&Bearbeitungsmodus"
 
-#: crates/odox-ui/src/shell.rs:1119
+#: crates/odox-ui/src/shell.rs:1113
 msgid "&Open documents in edit mode"
 msgstr "&Dokumente im Bearbeitungsmodus öffnen"
 
-#: crates/odox-ui/src/shell.rs:1125
+#: crates/odox-ui/src/shell.rs:1119
 msgid "The setting could not be saved: {reason}"
 msgstr "Die Einstellung konnte nicht gespeichert werden: {reason}"
 
-#: crates/odox-ui/src/shell.rs:1186
+#: crates/odox-ui/src/shell.rs:1180
 msgid "{replaced} replaced"
 msgstr "{replaced} ersetzt"
 
-#: crates/odox-ui/src/shell.rs:1189
+#: crates/odox-ui/src/shell.rs:1183
 msgid "{replaced} replaced, {skipped} left"
 msgstr "{replaced} ersetzt, {skipped} ausgelassen"
 
-#: crates/odox-ui/src/shell.rs:1220
+#: crates/odox-ui/src/shell.rs:1214
 msgid "Open a document…"
 msgstr "Ein Dokument öffnen …"
 
-#: crates/odox-ui/src/shell.rs:1224
+#: crates/odox-ui/src/shell.rs:1218
 msgid "Start a new one"
 msgstr "Ein neues beginnen"
 
-#: crates/odox-ui/src/shell.rs:1520
+#: crates/odox-ui/src/shell.rs:1522
 msgid "Unsaved changes cannot be kept in case the window stops: {reason}"
 msgstr ""
 "Ungespeicherte Änderungen können nicht für den Fall aufbewahrt werden, dass "
 "das Fenster beendet wird: {reason}"
 
-#: crates/odox-ui/src/spell.rs:451
+#: crates/odox-ui/src/spell.rs:462
 msgid "Add to dictionary"
 msgstr "Zum Wörterbuch hinzufügen"
 
-#: crates/odox-ui/src/spell.rs:458
+#: crates/odox-ui/src/spell.rs:469
 msgid ""
 "The word is taken until the application closes, but could not be kept: "
 "{reason}"
@@ -619,7 +619,7 @@ msgstr ""
 "Das Wort gilt, bis die Anwendung geschlossen wird, konnte aber nicht "
 "gespeichert werden: {reason}"
 
-#: crates/odox-ui/src/spell.rs:464
+#: crates/odox-ui/src/spell.rs:475
 msgid "Ignore"
 msgstr "Ignorieren"
 
@@ -663,7 +663,7 @@ msgstr "&Blocksatz"
 msgid "Table"
 msgstr "Tabelle"
 
-#: crates/odox-ui/src/toolbar.rs:347 crates/xodt/src/view.rs:729
+#: crates/odox-ui/src/toolbar.rs:347 crates/xodt/src/view.rs:757
 msgid "Insert a table"
 msgstr "Tabelle einfügen"
 
@@ -895,7 +895,7 @@ msgstr "OpenDocument-Tabellendokument"
 msgid "OpenDocument Presentation"
 msgstr "OpenDocument-Präsentation"
 
-#: crates/xodp/src/view.rs:387 crates/xodt/src/view.rs:416
+#: crates/xodp/src/view.rs:387 crates/xodt/src/view.rs:437
 msgid "F&ormat"
 msgstr "F&ormat"
 
@@ -1316,59 +1316,59 @@ msgstr "{whole},{fraction}"
 msgid "OpenDocument Text"
 msgstr "OpenDocument-Textdokument"
 
-#: crates/xodt/src/view.rs:190
+#: crates/xodt/src/view.rs:210
 msgid "Words: {selected} of {total}"
 msgstr "Wörter: {selected} von {total}"
 
-#: crates/xodt/src/view.rs:197
+#: crates/xodt/src/view.rs:217
 msgid "Characters: {selected} of {total}"
 msgstr "Zeichen: {selected} von {total}"
 
-#: crates/xodt/src/view.rs:206
+#: crates/xodt/src/view.rs:225
 msgid "Words: {words}"
 msgstr "Wörter: {words}"
 
-#: crates/xodt/src/view.rs:210
+#: crates/xodt/src/view.rs:227
 msgid "Characters: {characters}"
 msgstr "Zeichen: {characters}"
 
-#: crates/xodt/src/view.rs:474
+#: crates/xodt/src/view.rs:495
 msgid "This document has no text in it."
 msgstr "Dieses Dokument enthält keinen Text."
 
-#: crates/xodt/src/view.rs:666
+#: crates/xodt/src/view.rs:694
 msgid "Outline"
 msgstr "Gliederung"
 
-#: crates/xodt/src/view.rs:675
+#: crates/xodt/src/view.rs:703
 msgid "(untitled)"
 msgstr "(ohne Titel)"
 
-#: crates/xodt/src/view.rs:711
+#: crates/xodt/src/view.rs:739
 msgid "&Copy the document as text"
 msgstr "&Dokument als Text kopieren"
 
-#: crates/xodt/src/view.rs:732
+#: crates/xodt/src/view.rs:760
 msgid "Rows"
 msgstr "Zeilen"
 
-#: crates/xodt/src/view.rs:735
+#: crates/xodt/src/view.rs:763
 msgid "Columns"
 msgstr "Spalten"
 
-#: crates/xodt/src/view.rs:903
+#: crates/xodt/src/view.rs:931
 msgid "The footer holds text. Take it away with its text?"
 msgstr "Die Fußzeile enthält Text. Mit ihrem Text entfernen?"
 
-#: crates/xodt/src/view.rs:905
+#: crates/xodt/src/view.rs:933
 msgid "The header holds text. Take it away with its text?"
 msgstr "Die Kopfzeile enthält Text. Mit ihrem Text entfernen?"
 
-#: crates/xodt/src/view.rs:909
+#: crates/xodt/src/view.rs:937
 msgid "Take it away"
 msgstr "Entfernen"
 
-#: crates/xodt/src/view.rs:1011
+#: crates/xodt/src/view.rs:1039
 msgid ""
 "This table has merged or repeated cells, so its rows and columns are left as "
 "they are."
@@ -1376,24 +1376,24 @@ msgstr ""
 "Diese Tabelle hat verbundene oder wiederholte Zellen, daher bleiben ihre "
 "Zeilen und Spalten unverändert."
 
-#: crates/xodt/src/view.rs:1014
+#: crates/xodt/src/view.rs:1042
 msgid "The table could not be changed here."
 msgstr "Die Tabelle konnte hier nicht geändert werden."
 
-#: crates/xodt/src/view.rs:1098
+#: crates/xodt/src/view.rs:1126
 msgid "This item cannot move out: the item it is in goes on after its list."
 msgstr ""
 "Dieser Eintrag kann nicht ausgerückt werden: Der Eintrag, in dem er steht, "
 "geht nach seiner Liste weiter."
 
 #
-#: crates/xodt/src/view.rs:1165
+#: crates/xodt/src/view.rs:1193
 msgid "This change cannot be accepted: it is no longer in the document."
 msgstr ""
 "Diese Änderung kann nicht angenommen werden: Sie ist nicht mehr im Dokument."
 
 #
-#: crates/xodt/src/view.rs:1168
+#: crates/xodt/src/view.rs:1196
 msgid ""
 "This change cannot be rejected: its marks in the text are missing or stand "
 "where its text cannot go back."
@@ -1401,7 +1401,7 @@ msgstr ""
 "Diese Änderung kann nicht abgelehnt werden: Ihre Markierungen im Text fehlen "
 "oder stehen dort, wohin ihr Text nicht zurückkehren kann."
 
-#: crates/xodt/src/view.rs:1177
+#: crates/xodt/src/view.rs:1205
 msgid ""
 "These columns cannot be resized: their widths are not stated, or together "
 "they are under a centimetre."
@@ -1410,46 +1410,46 @@ msgstr ""
 "nicht angegeben, oder sie sind zusammen schmaler als ein Zentimeter."
 
 #
-#: crates/xodt/src/view.rs:1332
+#: crates/xodt/src/view.rs:1358
 msgid "This document has tracked changes."
 msgstr "Dieses Dokument enthält nachverfolgte Änderungen."
 
-#: crates/xodt/src/view.rs:1334
+#: crates/xodt/src/view.rs:1360
 msgid "Edits made here are not tracked."
 msgstr "Hier vorgenommene Änderungen werden nicht nachverfolgt."
 
-#: crates/xodt/src/view.rs:1337
+#: crates/xodt/src/view.rs:1363
 msgid "Accept all"
 msgstr "Alle annehmen"
 
 #
-#: crates/xodt/src/view.rs:1340
+#: crates/xodt/src/view.rs:1366
 msgid "Reject all"
 msgstr "Alle ablehnen"
 
-#: crates/xodt/src/view.rs:1438
+#: crates/xodt/src/view.rs:1464
 msgid "Select the cells to merge, from one cell of a table to another."
 msgstr ""
 "Wählen Sie die zu verbindenden Zellen aus, von einer Zelle einer Tabelle bis "
 "zu einer anderen."
 
-#: crates/xodt/src/view.rs:1440
+#: crates/xodt/src/view.rs:1466
 msgid "These cells cannot be merged: the table has repeated rows or cells."
 msgstr ""
 "Diese Zellen können nicht verbunden werden: Die Tabelle hat wiederholte "
 "Zeilen oder Zellen."
 
-#: crates/xodt/src/view.rs:1445
+#: crates/xodt/src/view.rs:1471
 msgid "The caret is not in a table cell."
 msgstr "Die Einfügemarke steht in keiner Tabellenzelle."
 
-#: crates/xodt/src/view.rs:1447
+#: crates/xodt/src/view.rs:1473
 msgid "This cell cannot be split: the table has repeated rows or cells."
 msgstr ""
 "Diese Zelle kann nicht geteilt werden: Die Tabelle hat wiederholte Zeilen "
 "oder Zellen."
 
-#: crates/xodt/src/view.rs:1453
+#: crates/xodt/src/view.rs:1479
 msgid "This table does not say how wide its columns are."
 msgstr "Diese Tabelle gibt nicht an, wie breit ihre Spalten sind."
 
