@@ -14,9 +14,13 @@ fn deck() -> Presentation {
     Presentation::read(&bytes).expect("it reads")
 }
 
-/// The index among the page's children of the shape named `name`.
+/// The index among the first page's children of the shape named `name`.
 fn shape(deck: &Presentation, name: &str) -> usize {
-    deck.slides()[0]
+    shape_on(deck, 0, name)
+}
+
+fn shape_on(deck: &Presentation, slide: usize, name: &str) -> usize {
+    deck.slides()[slide]
         .shapes_indexed()
         .find(|(_, shape)| shape.attr(&odox_core::Ns::Draw, "name") == Some(name))
         .map(|(index, _)| index)
@@ -95,14 +99,47 @@ fn slide_without_timing_has_zero_steps() {
 }
 
 #[test]
+fn an_effect_before_any_click_is_done_when_the_slide_opens() {
+    let deck = deck();
+    let steps = steps(&deck, 3);
+    let opens = Target::Shape(shape_on(&deck, 3, "Opens"));
+    assert_eq!(steps.len(), 3);
+    assert!(steps.visible(0, opens));
+}
+
+#[test]
+fn a_fade_out_hides_after_its_click() {
+    let deck = deck();
+    let steps = steps(&deck, 3);
+    let fades = Target::Shape(shape_on(&deck, 3, "Fades"));
+    assert!(steps.visible(2, fades));
+    assert!(!steps.visible(3, fades));
+}
+
+#[test]
+fn an_outline_builds_by_paragraph_with_its_sub_points() {
+    let deck = deck();
+    let steps = steps(&deck, 3);
+    let outline = shape_on(&deck, 3, "Outline");
+    let slides = deck.slides();
+    let (_, placeholder) = slides[3]
+        .shapes_indexed()
+        .find(|(index, _)| *index == outline)
+        .expect("the shape");
+    assert_eq!(
+        placeholder.attr(&odox_core::Ns::Presentation, "class"),
+        Some("outline")
+    );
+    assert_eq!(steps.veiled(0, outline), vec![0, 1, 2]);
+    assert_eq!(steps.veiled(1, outline), vec![2]);
+    assert!(steps.veiled(2, outline).is_empty());
+}
+
+#[test]
 fn a_text_only_effect_leaves_the_shape_and_veils_its_paragraphs() {
     let deck = deck();
     let steps = steps(&deck, 2);
-    let index = deck.slides()[2]
-        .shapes_indexed()
-        .find(|(_, shape)| shape.attr(&odox_core::Ns::Draw, "name") == Some("TextOnly"))
-        .map(|(index, _)| index)
-        .expect("the shape");
+    let index = shape_on(&deck, 2, "TextOnly");
     assert!(steps.visible(0, Target::Shape(index)));
     assert_eq!(steps.veiled(0, index), vec![0, 1]);
     assert!(steps.veiled(1, index).is_empty());
