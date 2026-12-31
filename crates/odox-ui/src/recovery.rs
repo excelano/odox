@@ -12,6 +12,8 @@ use std::sync::mpsc::{Sender, channel};
 use std::thread::JoinHandle;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use eframe::egui;
+
 /// The files one window keeps: the lock it holds while it runs, the
 /// document's bytes, and the note of where they came from and when.
 struct Files {
@@ -55,6 +57,7 @@ pub struct Recovery {
     _lock: File,
     files: std::sync::Arc<Files>,
     failed: std::sync::Arc<std::sync::Mutex<Option<String>>>,
+    waker: std::sync::Arc<std::sync::OnceLock<egui::Context>>,
     jobs: Option<Sender<Job>>,
     worker: Option<JoinHandle<()>>,
 }
@@ -91,6 +94,8 @@ impl Recovery {
         let written = std::sync::Arc::clone(&files);
         let failed = std::sync::Arc::new(std::sync::Mutex::new(None));
         let failing = std::sync::Arc::clone(&failed);
+        let waker = std::sync::Arc::new(std::sync::OnceLock::<egui::Context>::new());
+        let waking = std::sync::Arc::clone(&waker);
         let worker = std::thread::spawn(move || {
             for job in received {
                 match job {
@@ -103,6 +108,9 @@ impl Recovery {
                             && let Ok(mut failed) = failing.lock()
                         {
                             *failed = Some(error);
+                            if let Some(ctx) = waking.get() {
+                                ctx.request_repaint();
+                            }
                         }
                     }
                     Job::Clear => written.clear(),
@@ -116,6 +124,7 @@ impl Recovery {
             _lock: file,
             files,
             failed,
+            waker,
             jobs: Some(jobs),
             worker: Some(worker),
         })
@@ -129,6 +138,11 @@ impl Recovery {
         original: Option<&Path>,
     ) {
         self.send(Job::Save(Box::new(make), original.map(Path::to_path_buf)));
+    }
+
+    /// The window to wake when a copy could not be kept.
+    pub fn wakes(&self, ctx: &egui::Context) {
+        let _ = self.waker.set(ctx.clone());
     }
 
     /// Why the last copy could not be kept, said once.
@@ -388,6 +402,26 @@ mod tests {
         recovery.save(|| Ok(b"kept".to_vec()), None);
         recovery.settle();
         assert!(orphans_in(&directory, "xodt").is_empty());
+        recovery.finish();
+        let _ = std::fs::remove_dir_all(&directory);
+    }
+
+    /// A window at rest draws nothing, so it is woken to say that a copy
+    /// could not be kept.
+    #[test]
+    fn a_failure_wakes_the_window() {
+        let directory = scratch("wakes");
+        let recovery = Recovery::start_in(&directory, "xodt").expect("started");
+        let ctx = eframe::egui::Context::default();
+        let (woken, asked) = std::sync::mpsc::channel();
+        ctx.set_request_repaint_callback(move |_| {
+            let _ = woken.send(());
+        });
+        recovery.wakes(&ctx);
+        recovery.save(|| Err("no room".to_owned()), None);
+        recovery.settle();
+        assert!(asked.try_recv().is_ok());
+        assert_eq!(recovery.failure().as_deref(), Some("no room"));
         recovery.finish();
         let _ = std::fs::remove_dir_all(&directory);
     }

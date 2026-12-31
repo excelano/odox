@@ -207,6 +207,8 @@ pub struct Shell<V: View> {
     settings: Settings,
     recent: Recent,
     find: FindBar,
+    /// The title the window was last given.
+    titled: String,
     /// Whether the window has been made to fill the screen for a slideshow.
     screen: Screen,
     /// What was asked for while the document had unsaved changes, waiting on
@@ -326,6 +328,7 @@ impl<V: View> Shell<V> {
             Err(error) => (None, Some(not_kept(&error.to_string()))),
         };
         let orphans = crate::recovery::orphans(product.id);
+        let titled = product.id.to_owned();
         Self {
             view,
             product,
@@ -339,6 +342,7 @@ impl<V: View> Shell<V> {
             settings: Settings::load(),
             recent,
             find: FindBar::default(),
+            titled,
             screen: Screen::Window,
             pending: None,
             closing: false,
@@ -384,6 +388,7 @@ impl<V: View> Shell<V> {
         let Some(document) = self.view.document_mut() else {
             return;
         };
+        recovery.wakes(ctx);
         recovery.save(copy_of(document), self.path.as_deref());
         self.kept = (Some(revision), std::time::Instant::now());
     }
@@ -852,7 +857,12 @@ impl<V: View> eframe::App for Shell<V> {
             self.request(&ctx, Pending::Open(path));
         }
 
-        ctx.send_viewport_cmd(egui::ViewportCommand::Title(self.window_title()));
+        // Only when it changes: a viewport command asks for another frame.
+        let title = self.window_title();
+        if title != self.titled {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Title(title.clone()));
+            self.titled = title;
+        }
 
         if !presenting {
             self.chrome(ui, &ctx);
@@ -1526,7 +1536,88 @@ fn not_kept(reason: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::replace_file;
+    use super::{Product, Shell, View, replace_file};
+    use eframe::egui;
+
+    /// A view with one empty document open.
+    struct Still;
+
+    impl View for Still {
+        fn open(
+            &mut self,
+            _ctx: &egui::Context,
+            _bytes: &[u8],
+            _path: &std::path::Path,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+        fn blank(&self, _language: &str) -> Vec<u8> {
+            Vec::new()
+        }
+        fn close(&mut self) {}
+        fn is_open(&self) -> bool {
+            true
+        }
+        fn title(&self) -> Option<String> {
+            Some("Minutes".to_owned())
+        }
+        fn document_mut(&mut self) -> Option<&mut odox_core::Document> {
+            None
+        }
+        fn central(
+            &mut self,
+            _ui: &mut egui::Ui,
+            _zoom: &mut super::Zoom,
+            _editing: &mut crate::Editing,
+        ) {
+        }
+    }
+
+    /// A window nobody touches is titled once and then stops drawing. Any
+    /// viewport command asks for another frame, so one sent on every frame
+    /// keeps the processor drawing for as long as the window is open.
+    #[test]
+    fn a_window_at_rest_stops_drawing() {
+        let mut shell = Shell::new(
+            Product {
+                id: "odox-rest-test",
+                extension: "odt",
+                format: "OpenDocument Text",
+                icon: &[],
+            },
+            Still,
+        );
+        let ctx = egui::Context::default();
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut titles = Vec::new();
+        let mut delay = std::time::Duration::ZERO;
+        for step in 0..30 {
+            let input = egui::RawInput {
+                time: Some(f64::from(step) / 10.0),
+                ..Default::default()
+            };
+            let mut output = ctx.run_ui(input, |ui| eframe::App::ui(&mut shell, ui, &mut frame));
+            output.textures_delta.clear();
+            let viewport = &output.viewport_output[&egui::ViewportId::ROOT];
+            delay = viewport.repaint_delay;
+            titles.extend(
+                viewport
+                    .commands
+                    .iter()
+                    .filter_map(|command| match command {
+                        egui::ViewportCommand::Title(title) => Some(title.clone()),
+                        _ => None,
+                    }),
+            );
+        }
+        assert_eq!(titles, ["Minutes — odox-rest-test"]);
+        assert_eq!(
+            delay,
+            std::time::Duration::MAX,
+            "{:?}",
+            ctx.repaint_causes()
+        );
+    }
 
     /// The document on disk is what was written, with the permissions it had,
     /// and nothing is left beside it.
