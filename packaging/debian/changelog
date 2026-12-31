@@ -1,3 +1,11 @@
+odox (0.21.0) unstable; urgency=low
+
+  * Tag captions and code in an exported PDF
+  * Print a document whose fonts lack a character
+  * Export a long table with an empty cell or a link in its header
+
+ -- David M. Anderson <david.anderson@excelano.com>  Thu, 31 Dec 2026 11:51:18 -0600
+
 odox (0.20.0) unstable; urgency=low
 
   * A field cut from a header and pasted into the body stays a field
