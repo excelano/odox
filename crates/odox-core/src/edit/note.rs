@@ -8,6 +8,8 @@
 // Author: David M. Anderson
 // Built with AI assistance (Claude, Anthropic)
 
+use std::collections::HashSet;
+
 use super::annotation::insert_mark;
 use super::{Refused, is_paragraph};
 use crate::style::{Family, Styles};
@@ -78,14 +80,15 @@ pub fn insert_note(
 
 /// An id for a note no note in the document has.
 fn fresh_id(content: &Element, prefix: &str) -> String {
-    fn taken(element: &Element, id: &str) -> bool {
-        element.attr(&Ns::Text, "id") == Some(id) || element.elements().any(|e| taken(e, id))
+    fn collect<'e>(element: &'e Element, taken: &mut HashSet<&'e str>) {
+        taken.extend(element.attr(&Ns::Text, "id"));
+        for child in element.elements() {
+            collect(child, taken);
+        }
     }
-    let mut number = 1;
-    while taken(content, &format!("{prefix}{number}")) {
-        number += 1;
-    }
-    format!("{prefix}{number}")
+    let mut taken = HashSet::new();
+    collect(content, &mut taken);
+    super::first_free(prefix, &taken)
 }
 
 /// Number every note's citation by its place among the notes of its class in

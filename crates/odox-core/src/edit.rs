@@ -35,6 +35,7 @@ mod page_break;
 mod picture;
 mod table;
 
+use std::collections::HashSet;
 use std::fmt;
 use std::ops::Range;
 
@@ -105,6 +106,14 @@ impl fmt::Display for Refused {
 }
 
 impl std::error::Error for Refused {}
+
+/// A prefix and the first number from one on that makes a name not yet taken.
+fn first_free(prefix: &str, taken: &HashSet<&str>) -> String {
+    (1..=taken.len() + 1)
+        .map(|number| format!("{prefix}{number}"))
+        .find(|name| !taken.contains(name.as_str()))
+        .unwrap_or_default()
+}
 
 /// What one node contributes to a paragraph's text.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -8,6 +8,7 @@
 // Author: David M. Anderson
 // Built with AI assistance (Claude, Anthropic)
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use super::{Kind, Refused, is_paragraph, segments, set_count};
@@ -226,16 +227,17 @@ pub fn add_annotation(
 
 /// A name for a comment's range that no comment in the document has.
 fn fresh_name(content: &Element) -> String {
-    fn taken(element: &Element, name: &str) -> bool {
-        ((element.is(&Ns::Office, "annotation") || element.is(&Ns::Office, "annotation-end"))
-            && element.attr(&Ns::Office, "name") == Some(name))
-            || element.elements().any(|child| taken(child, name))
+    fn collect<'e>(element: &'e Element, taken: &mut HashSet<&'e str>) {
+        if element.is(&Ns::Office, "annotation") || element.is(&Ns::Office, "annotation-end") {
+            taken.extend(element.attr(&Ns::Office, "name"));
+        }
+        for child in element.elements() {
+            collect(child, taken);
+        }
     }
-    let mut number = 1;
-    while taken(content, &format!("__Annotation__{number}")) {
-        number += 1;
-    }
-    format!("__Annotation__{number}")
+    let mut taken = HashSet::new();
+    collect(content, &mut taken);
+    super::first_free("__Annotation__", &taken)
 }
 
 /// Change the text of a paragraph's comment, by its place among the

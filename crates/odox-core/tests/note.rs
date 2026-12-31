@@ -131,3 +131,22 @@ fn notes_in_tracked_deletions_are_not_counted() {
         .map(Element::plain_text);
     assert_eq!(citation.as_deref(), Some("1"));
 }
+
+#[test]
+fn a_new_note_takes_the_first_id_that_is_free() {
+    let taken = |id: &str| {
+        note("1", "footnote").replacen("<text:note ", &format!("<text:note text:id=\"{id}\" "), 1)
+    };
+    let mut root = content(&format!(
+        "<text:p>One{}{}</text:p><text:p>Two</text:p>",
+        taken("ftn1"),
+        taken("ftn3")
+    ));
+    let styles = Styles::collect(Some(&root), None);
+    for id in ["ftn2", "ftn4"] {
+        insert_note(&mut root, &[0, 0, 1], 0, NoteClass::Footnote, &styles).expect("put in");
+        let paragraph = root.at(&[0, 0, 1]).expect("the paragraph");
+        let first = paragraph.elements().next().expect("the note");
+        assert_eq!(first.attr(&Ns::Text, "id"), Some(id));
+    }
+}

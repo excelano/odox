@@ -286,3 +286,21 @@ fn editing_a_comment_keeps_its_list_where_it_stands() {
     );
     assert!(!written.contains("After"), "{written}");
 }
+
+#[test]
+fn a_new_comments_range_takes_the_first_name_that_is_free() {
+    let mut root = content(
+        r#"<text:p>One two three<office:annotation office:name="__Annotation__1"/><office:annotation-end office:name="__Annotation__1"/></text:p>"#,
+    );
+    for name in ["__Annotation__2", "__Annotation__3"] {
+        add_annotation(&mut root, &PATH, 0..3, "Hm", None, "2026-11-23T10:00:00").expect("added");
+        let paragraph = root.at(&PATH).expect("the paragraph");
+        let named = |local: &str| {
+            paragraph
+                .elements()
+                .filter(|e| e.is(&Ns::Office, local))
+                .any(|e| e.attr(&Ns::Office, "name") == Some(name))
+        };
+        assert!(named("annotation") && named("annotation-end"), "{name}");
+    }
+}
