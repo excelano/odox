@@ -1,7 +1,8 @@
 [package]
 name = "odox-fonts"
 description = "Which of the machine's fonts an OpenDocument font family resolves to"
-publish = false
+keywords = ["opendocument", "fonts", "font-family", "fallback"]
+categories = ["text-processing"]
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

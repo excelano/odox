@@ -1,7 +1,8 @@
 [package]
 name = "odox-pdf"
-description = "Lay out an OpenDocument text document onto pages and write it as tagged PDF/UA"
-publish = false
+description = "Lay out an OpenDocument text, spreadsheet or presentation onto pages and write it as tagged PDF/UA"
+keywords = ["opendocument", "pdf", "pdf-ua", "accessibility", "odt"]
+categories = ["text-processing", "accessibility"]
 version.workspace = true
 edition.workspace = true
 authors.workspace = true
