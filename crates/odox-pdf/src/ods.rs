@@ -218,6 +218,23 @@ fn offsets(bands: &[Range<usize>], sizes: &[f32]) -> Vec<f32> {
     at
 }
 
+/// The bands something reaches, from the one it begins in to the one its end
+/// falls in, `end` counted from where the first begins; and with each, how far
+/// from there it begins.
+fn reached(bands: &[Range<usize>], sizes: &[f32], first: usize, end: f32) -> Vec<(usize, f32)> {
+    let mut before = 0.0;
+    let mut found = Vec::new();
+    for (band, range) in bands.iter().enumerate().skip(first) {
+        // Within a thousandth of a point of a band is not in it.
+        if band > first && end <= before + 0.001 {
+            break;
+        }
+        found.push((band, before));
+        before += sizes[range.clone()].iter().sum::<f32>();
+    }
+    found
+}
+
 /// The largest share, no larger than one, at which a sheet's bands fit a
 /// rule, trying in steps of a hundredth down to the smallest.
 fn largest(fits: impl Fn(f32) -> bool) -> f32 {
@@ -421,7 +438,7 @@ impl Sheets<'_, '_, '_> {
         {
             let group = self.layout.tree.group(Some(section), Tag::Div);
             for drawing in document.drawings(index) {
-                let (Some([x, y, ..]), Some((row, column, within))) = (
+                let (Some([x, y, wide, tall]), Some((row, column, within))) = (
                     document.drawing_place(sheet, &drawing),
                     document.drawing_cell(sheet, &drawing),
                 ) else {
@@ -436,30 +453,48 @@ impl Sheets<'_, '_, '_> {
                 ) else {
                     continue;
                 };
-                let corner = (
-                    left + (column_at[column_index] + within.0) * share,
-                    band_top(row_band[at]) + (row_at[at] + within.1) * share,
-                );
                 let items = Slides::new(self.layout, &document.document).shape(
                     drawing.element,
                     group,
                     false,
                 )?;
-                let on = page_of(row_band[at], column_band[column_index]);
-                drawn[on] = true;
-                pages[on].items.push((
-                    top,
-                    Item::Clipped {
-                        rect: clip(column_index),
-                        item: Box::new(Item::Turned {
-                            origin: (corner.0 - x * share, corner.1 - y * share),
-                            across: (share, 0.0),
-                            down: (0.0, share),
-                            size: (1.0, 1.0),
-                            items,
-                        }),
-                    },
-                ));
+                let own = (row_band[at], column_band[column_index]);
+                let from = (column_at[column_index] + within.0, row_at[at] + within.1);
+                let downward = reached(&row_bands, &heights, own.0, from.1 + tall);
+                let sideways = reached(&column_bands, &widths, own.1, from.0 + wide);
+                for &(row_band, above) in &downward {
+                    for &(column_band, before) in &sideways {
+                        let on = page_of(row_band, column_band);
+                        let (left_edge, _, room, _) = clip(column_bands[column_band].start);
+                        // A page it goes on from ends where its cells do, and
+                        // one it goes on to begins under the repeated rows.
+                        let head = band_top(row_band);
+                        let start = if row_band == own.0 { 0.0 } else { head };
+                        let end = if downward.last().is_some_and(|last| last.0 == row_band) {
+                            down
+                        } else {
+                            let cells: f32 = heights[row_bands[row_band].clone()].iter().sum();
+                            (head + cells * share).min(down)
+                        };
+                        let piece = Item::Clipped {
+                            rect: (left_edge, start, room, end - start),
+                            item: Box::new(Item::Turned {
+                                origin: (
+                                    left + (from.0 - before - x) * share,
+                                    head + (from.1 - above - y) * share,
+                                ),
+                                across: (share, 0.0),
+                                down: (0.0, share),
+                                size: (1.0, 1.0),
+                                items: items.clone(),
+                            }),
+                        };
+                        drawn[on] = true;
+                        let first = (row_band, column_band) == own;
+                        let piece = if first { piece } else { piece.decoration() };
+                        pages[on].items.push((top, piece));
+                    }
+                }
             }
         }
 
@@ -918,6 +953,43 @@ mod tests {
                 .any(|inner| matches!(inner, Item::Text { text, .. } if text.contains("Free")))
         });
         assert!(free);
+    }
+
+    #[test]
+    fn a_drawing_goes_on_in_every_band_it_reaches() {
+        let bands = [0..2, 2..3, 3..5];
+        let sizes = [40.0, 40.0, 60.0, 10.0, 10.0];
+        assert_eq!(reached(&bands, &sizes, 0, 80.0), [(0, 0.0)]);
+        assert_eq!(reached(&bands, &sizes, 0, 100.0), [(0, 0.0), (1, 80.0)]);
+        assert_eq!(reached(&bands, &sizes, 1, 65.0), [(1, 0.0), (2, 60.0)]);
+        assert_eq!(reached(&bands, &sizes, 2, 500.0), [(2, 0.0)]);
+    }
+
+    #[test]
+    fn a_drawing_taller_than_the_page_goes_on_on_the_next() {
+        let mut document = corpus("drawings.ods");
+        fn stretch(element: &mut odox_core::Element) {
+            for child in &mut element.children {
+                if let odox_core::xml::Node::Element(child) = child {
+                    if child.attr(&odox_core::Ns::Svg, "height").is_some() {
+                        child.set_attr(
+                            odox_core::xml::Name::new("svg", "height", odox_core::Ns::Svg),
+                            "60cm",
+                        );
+                    }
+                    stretch(child);
+                }
+            }
+        }
+        stretch(&mut document.document.content);
+        document.reindex();
+        let mut faces = Faces::new();
+        let laid = lay_out(&corpus("drawings.ods"), &options(), &mut faces).expect("laid out");
+        let before = laid.pages.len();
+        let laid = lay_out(&document, &options(), &mut faces).expect("laid out");
+        assert!(laid.pages.len() > before, "{} pages", laid.pages.len());
+        assert!(!carried(&laid.pages[0]).is_empty());
+        assert!(!carried(&laid.pages[1]).is_empty(), "it goes on");
     }
 
     #[test]
