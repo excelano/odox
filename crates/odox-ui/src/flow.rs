@@ -234,7 +234,7 @@ pub struct Tracked {
 }
 
 impl Tracked {
-    /// The changes a document's content records.
+    /// The changes a document's content, or its styles part, records.
     pub fn read(content: &Element) -> Self {
         let mut authors: Vec<Option<String>> = Vec::new();
         let by_id = edit::changes(content)
@@ -265,6 +265,10 @@ pub struct Flow<'a> {
     pub document: &'a Document,
     /// Pictures decoded so far.
     pub pictures: &'a mut Pictures,
+    /// Which part of the page this is, where a view draws several whose
+    /// paths begin at roots of their own, so that a box in one is not taken
+    /// for the box at the same path in another.
+    pub part: &'static str,
     /// Screen points per ODF point.
     pub zoom: f32,
     /// The colours to draw in where the document names none.
@@ -369,6 +373,7 @@ impl<'a> Flow<'a> {
         Self {
             document,
             pictures,
+            part: "",
             zoom,
             palette: format::Palette::default(),
             scroll_to_heading: None,
@@ -1611,7 +1616,8 @@ impl Flow<'_> {
                 header,
                 text: String::new(),
             };
-            let key = eframe::egui::Id::unique(("odox-change", self.path.clone(), id.clone()));
+            let key =
+                eframe::egui::Id::unique(("odox-change", self.part, self.path.clone(), id.clone()));
             let wanted = ui.rect_contains_pointer(rect);
             if let Some(accept) = note_popup::change(ui, rect, key, &content, wanted, editable) {
                 self.decided = Some((id, accept));
@@ -1693,7 +1699,8 @@ impl Flow<'_> {
             let editable = self.page.is_some() && !self.detached;
             let opened = editable && at_caret && content.text.is_empty();
             let wanted = ui.rect_contains_pointer(anchor) || at_caret;
-            let id = eframe::egui::Id::unique(("odox-note", self.path.clone(), path.clone()));
+            let id =
+                eframe::egui::Id::unique(("odox-note", self.part, self.path.clone(), path.clone()));
             if let Some(done) = note_popup::show(ui, anchor, id, &content, wanted, opened, editable)
             {
                 self.note_done = Some(([self.path.as_slice(), &path].concat(), done));
@@ -1746,7 +1753,8 @@ impl Flow<'_> {
                 vec2(8.0, 10.0) * self.zoom,
             );
             ui.painter().rect_filled(mark, 2.0, amber);
-            let id = eframe::egui::Id::unique(("odox-comment", self.path.clone(), index));
+            let id =
+                eframe::egui::Id::unique(("odox-comment", self.part, self.path.clone(), index));
             let hovered = ui.rect_contains_pointer(mark);
             let at_caret =
                 caret.is_some_and(|c| c == at || note.end.is_some_and(|e| at <= c && c <= e));

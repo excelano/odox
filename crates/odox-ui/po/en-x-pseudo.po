@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: odox\n"
 "Report-Msgid-Bugs-To: https://github.com/excelano/odox/issues\n"
-"POT-Creation-Date: 2026-12-31 13:43-0600\n"
+"POT-Creation-Date: 2026-12-31 13:49-0600\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: none\n"
@@ -172,8 +172,8 @@ msgstr "[Märk thé réšt äš décörätíöñ ···········]"
 #: crates/odox-ui/src/picture_question.rs:84 crates/odox-ui/src/shell.rs:782
 #: crates/xods/src/format.rs:151 crates/xods/src/view.rs:1362
 #: crates/xods/src/view.rs:1426 crates/xods/src/view.rs:1508
-#: crates/xods/src/view.rs:1725 crates/xodt/src/view.rs:779
-#: crates/xodt/src/view.rs:945
+#: crates/xods/src/view.rs:1725 crates/xodt/src/view.rs:782
+#: crates/xodt/src/view.rs:948
 msgid "Cancel"
 msgstr "[Cäñcél ···]"
 
@@ -221,32 +221,32 @@ msgstr "[Répläcé ···]"
 msgid "Replace all"
 msgstr "[Répläcé äll ·····]"
 
-#: crates/odox-ui/src/flow.rs:737
+#: crates/odox-ui/src/flow.rs:742
 msgid "Text that reads right to left cannot be edited yet."
 msgstr ""
 "[Téxt thät réädš ríght tö léft cäññöt bé édítéd yét. ·····················]"
 
-#: crates/odox-ui/src/flow.rs:1597
+#: crates/odox-ui/src/flow.rs:1602
 msgid "Inserted"
 msgstr "[Îñšértéd ····]"
 
-#: crates/odox-ui/src/flow.rs:1598
+#: crates/odox-ui/src/flow.rs:1603
 msgid "Deleted"
 msgstr "[Délétéd ···]"
 
-#: crates/odox-ui/src/flow.rs:1599
+#: crates/odox-ui/src/flow.rs:1604
 msgid "Formatted"
 msgstr "[Förmättéd ····]"
 
-#: crates/odox-ui/src/flow.rs:1684
+#: crates/odox-ui/src/flow.rs:1690
 msgid "Endnote {number}"
 msgstr "[Éñdñöté {number} ·······]"
 
-#: crates/odox-ui/src/flow.rs:1686
+#: crates/odox-ui/src/flow.rs:1692
 msgid "Footnote {number}"
 msgstr "[Föötñöté {number} ·······]"
 
-#: crates/odox-ui/src/flow.rs:1799
+#: crates/odox-ui/src/flow.rs:1807
 msgid "Page break"
 msgstr "[Pägé bréäk ·····]"
 
@@ -256,7 +256,7 @@ msgstr "[Fílé ··]"
 
 #: crates/odox-ui/src/i18n.rs:104 crates/odox-ui/src/i18n.rs:105
 #: crates/odox-ui/tests/german.rs:34 crates/xodp/src/view.rs:260
-#: crates/xods/src/view.rs:681 crates/xodt/src/view.rs:342
+#: crates/xods/src/view.rs:681 crates/xodt/src/view.rs:345
 msgid "{file} could not be opened: {reason}"
 msgstr "[{file} cöüld ñöt bé öpéñéd: {reason} ···············]"
 
@@ -397,7 +397,7 @@ msgstr "[Thät fílé íš ñöt ä PNG ör ä JPÉG píctüré. ·······�
 msgid "Insert a picture"
 msgstr "[Îñšért ä píctüré ·······]"
 
-#: crates/odox-ui/src/picture_question.rs:81 crates/xodt/src/view.rs:774
+#: crates/odox-ui/src/picture_question.rs:81 crates/xodt/src/view.rs:777
 msgid "Insert"
 msgstr "[Îñšért ···]"
 
@@ -673,7 +673,7 @@ msgstr "[&Jüštífy ····]"
 msgid "Table"
 msgstr "[Täblé ···]"
 
-#: crates/odox-ui/src/toolbar.rs:347 crates/xodt/src/view.rs:762
+#: crates/odox-ui/src/toolbar.rs:347 crates/xodt/src/view.rs:765
 msgid "Insert a table"
 msgstr "[Îñšért ä täblé ······]"
 
@@ -905,7 +905,7 @@ msgstr "[ÖpéñDöcüméñt Spréädšhéét ··········]"
 msgid "OpenDocument Presentation"
 msgstr "[ÖpéñDöcüméñt Préšéñtätíöñ ···········]"
 
-#: crates/xodp/src/view.rs:387 crates/xodt/src/view.rs:437
+#: crates/xodp/src/view.rs:387 crates/xodt/src/view.rs:440
 msgid "F&ormat"
 msgstr "[F&ormät ···]"
 
@@ -1350,45 +1350,45 @@ msgstr "[Wördš: {words} ······]"
 msgid "Characters: {characters}"
 msgstr "[Chäräctérš: {characters} ··········]"
 
-#: crates/xodt/src/view.rs:495
+#: crates/xodt/src/view.rs:498
 msgid "This document has no text in it."
 msgstr "[Thíš döcüméñt häš ñö téxt íñ ít. ·············]"
 
-#: crates/xodt/src/view.rs:699
+#: crates/xodt/src/view.rs:702
 msgid "Outline"
 msgstr "[Öütlíñé ···]"
 
-#: crates/xodt/src/view.rs:708
+#: crates/xodt/src/view.rs:711
 msgid "(untitled)"
 msgstr "[(üñtítléd) ·····]"
 
-#: crates/xodt/src/view.rs:744
+#: crates/xodt/src/view.rs:747
 msgid "&Copy the document as text"
 msgstr "[&Cöpy thé döcüméñt äš téxt ···········]"
 
-#: crates/xodt/src/view.rs:765
+#: crates/xodt/src/view.rs:768
 msgid "Rows"
 msgstr "[Röwš ··]"
 
-#: crates/xodt/src/view.rs:768
+#: crates/xodt/src/view.rs:771
 msgid "Columns"
 msgstr "[Cölümñš ···]"
 
-#: crates/xodt/src/view.rs:936
+#: crates/xodt/src/view.rs:939
 msgid "The footer holds text. Take it away with its text?"
 msgstr ""
 "[Thé föötér höldš téxt. Täké ít äwäy wíth ítš téxt? ·····················]"
 
-#: crates/xodt/src/view.rs:938
+#: crates/xodt/src/view.rs:941
 msgid "The header holds text. Take it away with its text?"
 msgstr ""
 "[Thé héädér höldš téxt. Täké ít äwäy wíth ítš téxt? ·····················]"
 
-#: crates/xodt/src/view.rs:942
+#: crates/xodt/src/view.rs:945
 msgid "Take it away"
 msgstr "[Täké ít äwäy ·····]"
 
-#: crates/xodt/src/view.rs:1044
+#: crates/xodt/src/view.rs:1047
 msgid ""
 "This table has merged or repeated cells, so its rows and columns are left as "
 "they are."
@@ -1396,23 +1396,23 @@ msgstr ""
 "[Thíš täblé häš mérgéd ör répéätéd céllš, šö ítš röwš äñd cölümñš äré léft "
 "äš théy äré. ···································]"
 
-#: crates/xodt/src/view.rs:1047
+#: crates/xodt/src/view.rs:1050
 msgid "The table could not be changed here."
 msgstr "[Thé täblé cöüld ñöt bé chäñgéd héré. ···············]"
 
-#: crates/xodt/src/view.rs:1131
+#: crates/xodt/src/view.rs:1134
 msgid "This item cannot move out: the item it is in goes on after its list."
 msgstr ""
 "[Thíš ítém cäññöt mövé öüt: thé ítém ít íš íñ göéš öñ äftér ítš líšt. "
 "····························]"
 
-#: crates/xodt/src/view.rs:1198
+#: crates/xodt/src/view.rs:1218
 msgid "This change cannot be accepted: it is no longer in the document."
 msgstr ""
 "[Thíš chäñgé cäññöt bé äccéptéd: ít íš ñö löñgér íñ thé döcüméñt. "
 "··························]"
 
-#: crates/xodt/src/view.rs:1201
+#: crates/xodt/src/view.rs:1221
 msgid ""
 "This change cannot be rejected: its marks in the text are missing or stand "
 "where its text cannot go back."
@@ -1420,7 +1420,7 @@ msgstr ""
 "[Thíš chäñgé cäññöt bé réjéctéd: ítš märkš íñ thé téxt äré míššíñg ör štäñd "
 "whéré ítš téxt cäññöt gö bäck. ···········································]"
 
-#: crates/xodt/src/view.rs:1210
+#: crates/xodt/src/view.rs:1230
 msgid ""
 "These columns cannot be resized: their widths are not stated, or together "
 "they are under a centimetre."
@@ -1428,45 +1428,45 @@ msgstr ""
 "[Théšé cölümñš cäññöt bé réšízéd: théír wídthš äré ñöt štätéd, ör tögéthér "
 "théy äré üñdér ä céñtímétré. ·········································]"
 
-#: crates/xodt/src/view.rs:1363
+#: crates/xodt/src/view.rs:1391
 msgid "This document has tracked changes."
 msgstr "[Thíš döcüméñt häš träckéd chäñgéš. ··············]"
 
-#: crates/xodt/src/view.rs:1365
+#: crates/xodt/src/view.rs:1393
 msgid "Edits made here are not tracked."
 msgstr "[Édítš mädé héré äré ñöt träckéd. ·············]"
 
-#: crates/xodt/src/view.rs:1368
+#: crates/xodt/src/view.rs:1396
 msgid "Accept all"
 msgstr "[Åccépt äll ·····]"
 
-#: crates/xodt/src/view.rs:1371
+#: crates/xodt/src/view.rs:1399
 msgid "Reject all"
 msgstr "[Réjéct äll ·····]"
 
-#: crates/xodt/src/view.rs:1469
+#: crates/xodt/src/view.rs:1497
 msgid "Select the cells to merge, from one cell of a table to another."
 msgstr ""
 "[Séléct thé céllš tö mérgé, fröm öñé céll öf ä täblé tö äñöthér. "
 "··························]"
 
-#: crates/xodt/src/view.rs:1471
+#: crates/xodt/src/view.rs:1499
 msgid "These cells cannot be merged: the table has repeated rows or cells."
 msgstr ""
 "[Théšé céllš cäññöt bé mérgéd: thé täblé häš répéätéd röwš ör céllš. "
 "···························]"
 
-#: crates/xodt/src/view.rs:1476
+#: crates/xodt/src/view.rs:1504
 msgid "The caret is not in a table cell."
 msgstr "[Thé cärét íš ñöt íñ ä täblé céll. ··············]"
 
-#: crates/xodt/src/view.rs:1478
+#: crates/xodt/src/view.rs:1506
 msgid "This cell cannot be split: the table has repeated rows or cells."
 msgstr ""
 "[Thíš céll cäññöt bé šplít: thé täblé häš répéätéd röwš ör céllš. "
 "··························]"
 
-#: crates/xodt/src/view.rs:1484
+#: crates/xodt/src/view.rs:1512
 msgid "This table does not say how wide its columns are."
 msgstr ""
 "[Thíš täblé döéš ñöt šäy höw wídé ítš cölümñš äré. ····················]"

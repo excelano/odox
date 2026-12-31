@@ -280,6 +280,8 @@ pub struct TextView {
     scroll: Scroll,
     counted: Counted,
     changes: Changes,
+    /// The headers' and footers', which the styles part keeps.
+    band_changes: Changes,
     /// The size asked of a table to put in, while the question is up.
     table_size: Option<(usize, usize)>,
     /// The size the question was answered with, put in on the next frame.
@@ -320,6 +322,7 @@ impl Default for TextView {
             scroll: Scroll::default(),
             counted: Counted::default(),
             changes: Changes::default(),
+            band_changes: Changes::default(),
             table_size: None,
             picture_question: None,
             picture_wanted: None,
@@ -529,12 +532,14 @@ impl View for TextView {
             // What was typed goes into the tree before it is laid out, so
             // this frame already draws it.
             let region = self.region;
-            if edit_mode && let Some((mut model, _)) = region_model(document, region, editing) {
-                self.wanted.correct(&mut model);
-                if region == Region::Body {
+            if edit_mode {
+                let asked = self.wanted.region;
+                if let Some((mut model, _)) = region_model(document, asked, editing) {
                     self.wanted
                         .apply(&mut self.page, &mut model, &mut self.notice);
                 }
+            }
+            if edit_mode && let Some((mut model, _)) = region_model(document, region, editing) {
                 tab_keys(ui, &mut self.page, &mut model, &mut self.notice);
                 if region == Region::Body {
                     if let Some(refused) = break_keys(ui, &mut self.page, &mut model) {
@@ -551,6 +556,12 @@ impl View for TextView {
             let changes = self
                 .changes
                 .at(&document.document.content, editing.revision());
+            let band_changes = document
+                .document
+                .styles_part
+                .as_ref()
+                .map(|part| self.band_changes.at(part, editing.revision()))
+                .unwrap_or_default();
             ui.vertical_centered(|ui| {
                 let width = page.min(ui.available_width() - margin * 2.0).max(80.0);
                 let palette = odox_ui::format::Palette::for_theme(ui.visuals().dark_mode);
@@ -583,21 +594,17 @@ impl View for TextView {
                         if let Some(header) = band(false) {
                             let page = (active == Some(Region::Header)).then_some(&mut self.page);
                             let clickable = active.is_some_and(|region| region != Region::Header);
-                            let (clicked, corrected) = band_drawn(
+                            if band_drawn(
                                 ui,
                                 &document.document,
                                 &mut self.pictures,
                                 (header, page),
-                                (palette, Rc::clone(&changes)),
+                                (palette, Rc::clone(&band_changes)),
                                 (scale, width),
-                                clickable,
-                            );
-                            if clicked {
+                                (Region::Header, clickable),
+                                &mut self.wanted,
+                            ) {
                                 wanted = Some(Region::Header);
-                            }
-                            if corrected.is_some() {
-                                self.wanted.correction = corrected;
-                                ui.ctx().request_repaint();
                             }
                             rule(ui, palette);
                         }
@@ -614,7 +621,7 @@ impl View for TextView {
                                 flow.find = self.found.highlights(0);
                                 flow.marks = marks::shown(ui.ctx());
                                 flow.blocks(ui, body, width);
-                                if self.wanted.take(&mut flow) {
+                                if self.wanted.take(Region::Body, &mut flow) {
                                     ui.ctx().request_repaint();
                                 }
                                 if flow.followed.is_some() {
@@ -639,21 +646,17 @@ impl View for TextView {
                             rule(ui, palette);
                             let page = (active == Some(Region::Footer)).then_some(&mut self.page);
                             let clickable = active.is_some_and(|region| region != Region::Footer);
-                            let (clicked, corrected) = band_drawn(
+                            if band_drawn(
                                 ui,
                                 &document.document,
                                 &mut self.pictures,
                                 (footer, page),
-                                (palette, Rc::clone(&changes)),
+                                (palette, Rc::clone(&band_changes)),
                                 (scale, width),
-                                clickable,
-                            );
-                            if clicked {
+                                (Region::Footer, clickable),
+                                &mut self.wanted,
+                            ) {
                                 wanted = Some(Region::Footer);
-                            }
-                            if corrected.is_some() {
-                                self.wanted.correction = corrected;
-                                ui.ctx().request_repaint();
                             }
                         }
                         if let Some(region) = wanted {
@@ -1159,6 +1162,8 @@ type Correction = (Vec<usize>, std::ops::Range<usize>, String);
 /// done in a comment's or a note's box.
 #[derive(Default)]
 struct Wanted {
+    /// The part of the page it was asked in, which the paths are from.
+    region: Region,
     column: Option<(Vec<usize>, usize, f32)>,
     comment: Option<(Vec<usize>, usize, NoteResponse)>,
     note: Option<(Vec<usize>, NoteResponse)>,
@@ -1169,20 +1174,34 @@ struct Wanted {
 }
 
 impl Wanted {
-    /// Take what a flow asked for, answering whether it asked anything.
-    fn take(&mut self, flow: &mut Flow<'_>) -> bool {
-        self.column = flow.resized.take().or(self.column.take());
-        self.comment = flow.noted.take().or(self.comment.take());
-        self.note = flow.note_done.take().or(self.note.take());
-        if let Some((id, accept)) = flow.decided.take() {
-            self.decision = Some((Some(id), accept));
+    /// Every tracked change in the body accepted, or rejected.
+    fn every_change(accept: bool) -> Self {
+        Self {
+            decision: Some((None, accept)),
+            ..Self::default()
         }
-        self.correction = flow.corrected.take().or(self.correction.take());
-        self.correction.is_some()
-            || self.column.is_some()
-            || self.comment.is_some()
-            || self.note.is_some()
-            || self.decision.is_some()
+    }
+
+    /// Take what the flow of a part of the page asked for, answering whether
+    /// it asked anything.
+    fn take(&mut self, region: Region, flow: &mut Flow<'_>) -> bool {
+        let asked = Self {
+            region,
+            column: flow.resized.take(),
+            comment: flow.noted.take(),
+            note: flow.note_done.take(),
+            decision: flow.decided.take().map(|(id, accept)| (Some(id), accept)),
+            correction: flow.corrected.take(),
+        };
+        let any = asked.column.is_some()
+            || asked.comment.is_some()
+            || asked.note.is_some()
+            || asked.decision.is_some()
+            || asked.correction.is_some();
+        if any {
+            *self = asked;
+        }
+        any
     }
 
     fn apply(
@@ -1191,6 +1210,7 @@ impl Wanted {
         model: &mut FlowModel<'_>,
         notice: &mut Option<Notice>,
     ) {
+        self.correct(model);
         if let Some((id, accept)) = self.decision.take()
             && model.decide(page, id.as_deref(), accept).is_err()
         {
@@ -1222,8 +1242,7 @@ impl Wanted {
         }
     }
 
-    /// Put a word the spell check's menu chose in place of the one marked,
-    /// in the part of the page being typed into, where the menu was.
+    /// Put a word the spell check's menu chose in place of the one marked.
     fn correct(&mut self, model: &mut FlowModel<'_>) {
         if let Some((paragraph, range, word)) = self.correction.take() {
             let found = odox_ui::find::Match {
@@ -1237,8 +1256,9 @@ impl Wanted {
 }
 
 /// The part of the page typed into: the body, or the page's header or footer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Region {
+    #[default]
     Body,
     Header,
     Footer,
@@ -1270,7 +1290,9 @@ impl Region {
 }
 
 /// Draw a page header or footer, with the page editor where it is being typed
-/// into; answers whether it was clicked into where it is not.
+/// into, keeping what was asked for in it; answers whether it was clicked into
+/// where it is not.
+#[allow(clippy::too_many_arguments)]
 fn band_drawn(
     ui: &mut Ui,
     document: &odox_core::Document,
@@ -1278,29 +1300,35 @@ fn band_drawn(
     (band, page): (&odox_core::Element, Option<&mut PageEditor>),
     (palette, changes): (odox_ui::format::Palette, Rc<Tracked>),
     (scale, width): (f32, f32),
-    clickable: bool,
-) -> (bool, Option<Correction>) {
-    let mut corrected = None;
+    (region, clickable): (Region, bool),
+    wanted: &mut Wanted,
+) -> bool {
     let rect = ui
         .scope(|ui| {
             let mut flow = Flow::new(document, pictures, scale);
             flow.palette = palette;
             flow.track(changes);
+            flow.part = if region == Region::Footer {
+                "footer"
+            } else {
+                "header"
+            };
             flow.page = page;
             flow.blocks(ui, band, width);
-            corrected = flow.corrected.take();
+            if wanted.take(region, &mut flow) {
+                ui.ctx().request_repaint();
+            }
         })
         .response
         .rect;
-    let clicked = clickable
+    clickable
         && ui
             .interact(
                 rect,
                 egui::Id::unique(("band-region", band.name.local.as_ref())),
                 egui::Sense::click(),
             )
-            .clicked();
-    (clicked, corrected)
+            .clicked()
 }
 
 /// The faint rule between a page's header or footer and its body.
@@ -1366,10 +1394,10 @@ fn changes_bar(ui: &mut Ui, content: &odox_core::Element, edit_mode: bool, wante
         }
         if edit_mode {
             if ui.button(t("Accept all")).clicked() {
-                wanted.decision = Some((None, true));
+                *wanted = Wanted::every_change(true);
             }
             if ui.button(t("Reject all")).clicked() {
-                wanted.decision = Some((None, false));
+                *wanted = Wanted::every_change(false);
             }
         }
     });
@@ -1511,6 +1539,7 @@ fn toolbar_commands(
 #[cfg(test)]
 mod tests {
     use super::{Editing, TextDocument, TextView};
+    use egui_richedit::Selection;
     use odox_core::{Node, Ns};
 
     fn with_header(words: &str) -> (TextView, Editing) {
@@ -1536,6 +1565,102 @@ mod tests {
         let mut editing = Editing::default();
         editing.reset();
         (view, editing)
+    }
+
+    /// A header with a comment and a tracked insertion.
+    fn busy_header() -> (TextView, Editing) {
+        let (mut view, editing) = with_header("");
+        let document = view.document.as_mut().expect("a document");
+        let path = document.band_path(false).expect("a header");
+        let part = document.document.styles_part.as_mut().expect("styles");
+        let source = r#"<style:header xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"><text:tracked-changes><text:changed-region text:id="h1"><text:insertion/></text:changed-region></text:tracked-changes><text:p>One<office:annotation><text:p>Old</text:p></office:annotation><text:change-start text:change-id="h1"/>new<text:change-end text:change-id="h1"/></text:p></style:header>"#;
+        let made = odox_core::xml::parse(source.as_bytes(), "test").expect("it parses");
+        *part.at_mut(&path).expect("the header") = made;
+        (view, editing)
+    }
+
+    /// Do what was asked for in a part of the page, as the next frame does.
+    fn carry_out(view: &mut TextView, editing: &mut Editing, mut wanted: super::Wanted) {
+        let document = view.document.as_mut().expect("a document");
+        let (mut model, _) =
+            super::region_model(document, wanted.region, editing).expect("the part");
+        wanted.apply(&mut view.page, &mut model, &mut view.notice);
+        assert!(view.notice.is_none());
+    }
+
+    fn header_text(view: &TextView) -> String {
+        let document = view.document.as_ref().expect("a document");
+        let path = document.band_path(false).expect("a header");
+        let part = document.document.styles_part.as_ref().expect("styles");
+        let paragraph = part.at(&path).and_then(|h| h.child(&Ns::Text, "p"));
+        odox_core::edit::text(paragraph.expect("its paragraph"))
+    }
+
+    #[test]
+    fn a_change_in_a_header_is_rejected_there() {
+        let (mut view, mut editing) = busy_header();
+        let wanted = super::Wanted {
+            region: super::Region::Header,
+            decision: Some((Some("h1".to_owned()), false)),
+            ..super::Wanted::default()
+        };
+        assert_eq!(header_text(&view), "Onenew");
+        carry_out(&mut view, &mut editing, wanted);
+        assert_eq!(header_text(&view), "One");
+    }
+
+    #[test]
+    fn a_tables_column_in_a_header_is_resized_there() {
+        let (mut view, mut editing) = with_header("Words");
+        let caret = egui_richedit::Position::new(vec![0], 0);
+        view.page.select(Selection::caret(caret));
+        let document = view.document.as_mut().expect("a document");
+        let (mut model, _) =
+            super::region_model(document, super::Region::Header, &mut editing).expect("the header");
+        model
+            .insert_table(&mut view.page, 2, 2, 200.0)
+            .expect("a table");
+        let table = |view: &TextView| {
+            let document = view.document.as_ref().expect("a document");
+            let path = document.band_path(false).expect("a header");
+            let part = document.document.styles_part.as_ref().expect("styles");
+            let (at, table) = part
+                .at(&path)
+                .expect("the header")
+                .elements_indexed()
+                .find(|(_, e)| e.is(&Ns::Table, "table"))
+                .expect("the table");
+            (at, table.clone())
+        };
+        let (at, before) = table(&view);
+        let wanted = super::Wanted {
+            region: super::Region::Header,
+            column: Some((vec![at], 0, 60.0)),
+            ..super::Wanted::default()
+        };
+        carry_out(&mut view, &mut editing, wanted);
+        assert_ne!(table(&view).1, before);
+    }
+
+    #[test]
+    fn a_comment_in_a_header_is_written_there() {
+        let (mut view, mut editing) = busy_header();
+        let wanted = super::Wanted {
+            region: super::Region::Header,
+            comment: Some((
+                vec![1],
+                0,
+                odox_ui::note_popup::NoteResponse::Saved("New".to_owned()),
+            )),
+            ..super::Wanted::default()
+        };
+        carry_out(&mut view, &mut editing, wanted);
+        let document = view.document.as_ref().expect("a document");
+        let path = document.band_path(false).expect("a header");
+        let part = document.document.styles_part.as_ref().expect("styles");
+        let paragraph = part.at(&path).and_then(|h| h.child(&Ns::Text, "p"));
+        let notes = odox_core::edit::annotations_in(paragraph.expect("its paragraph"));
+        assert_eq!(notes[0].1.text, "New");
     }
 
     fn has_header(view: &TextView) -> bool {

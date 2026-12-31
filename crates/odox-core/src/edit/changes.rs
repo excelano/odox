@@ -42,12 +42,14 @@ pub struct Change {
     pub deleted: Option<String>,
 }
 
-/// The changes a document records, in the order it lists them.
+/// The changes the content or the styles part records, in the order it lists
+/// them: the body's in the content, a header's and a footer's in the styles
+/// part, where each has a list of its own.
 pub fn changes(content: &Element) -> Vec<Change> {
-    let Some(list) = list_path(content).and_then(|path| content.at(&path)) else {
-        return Vec::new();
-    };
-    list.elements()
+    list_paths(content)
+        .iter()
+        .filter_map(|path| content.at(path))
+        .flat_map(Element::elements)
         .filter(|e| e.is(&Ns::Text, "changed-region"))
         .filter_map(read)
         .collect()
@@ -109,40 +111,66 @@ pub fn change_marks(paragraph: &Element) -> Vec<(usize, &'static str, String)> {
 /// `text:tracked-changes` whose `text:track-changes` is not `false`, true
 /// being the attribute's default.
 pub fn tracking(content: &Element) -> bool {
-    list_path(content)
-        .and_then(|path| content.at(&path))
-        .is_some_and(|list| list.attr(&Ns::Text, "track-changes") != Some("false"))
+    list_paths(content)
+        .iter()
+        .filter_map(|path| content.at(path))
+        .any(|list| list.attr(&Ns::Text, "track-changes") != Some("false"))
 }
 
-/// The path of the body's `office:text`.
-fn text_path(content: &Element) -> Option<Vec<usize>> {
-    let (body, element) = content
-        .elements_indexed()
-        .find(|(_, e)| e.is(&Ns::Office, "body"))?;
-    let (text, _) = element
-        .elements_indexed()
-        .find(|(_, e)| e.is(&Ns::Office, "text"))?;
-    Some(vec![body, text])
-}
-
-/// The path of the body's `text:tracked-changes`.
-fn list_path(content: &Element) -> Option<Vec<usize>> {
-    let text = text_path(content)?;
-    let (list, _) = content
-        .at(&text)?
-        .elements_indexed()
-        .find(|(_, e)| e.is(&Ns::Text, "tracked-changes"))?;
-    Some([text.as_slice(), &[list]].concat())
+/// The path of every `text:tracked-changes`: the body's in the content, and
+/// in the styles part one in each header and footer that has changes.
+fn list_paths(content: &Element) -> Vec<Vec<usize>> {
+    const HOLDERS: [&[(Ns, &[&str])]; 2] = [
+        &[(Ns::Office, &["body"]), (Ns::Office, &["text"])],
+        &[
+            (Ns::Office, &["master-styles"]),
+            (Ns::Style, &["master-page"]),
+            (
+                Ns::Style,
+                &[
+                    "header",
+                    "header-left",
+                    "header-first",
+                    "footer",
+                    "footer-left",
+                    "footer-first",
+                ],
+            ),
+        ],
+    ];
+    let mut lists = Vec::new();
+    for steps in HOLDERS {
+        let mut at = vec![Vec::new()];
+        for (ns, locals) in steps
+            .iter()
+            .chain(std::iter::once(&(Ns::Text, &["tracked-changes"][..])))
+        {
+            at = at
+                .iter()
+                .flat_map(|path: &Vec<usize>| {
+                    content
+                        .at(path)
+                        .into_iter()
+                        .flat_map(Element::elements_indexed)
+                        .filter(|(_, e)| locals.iter().any(|local| e.is(ns, local)))
+                        .map(|(index, _)| [path.as_slice(), &[index]].concat())
+                })
+                .collect();
+        }
+        lists.append(&mut at);
+    }
+    lists
 }
 
 /// The path of a change's region.
 fn region_path(content: &Element, id: &str) -> Option<Vec<usize>> {
-    let list = list_path(content)?;
-    let (at, _) = content
-        .at(&list)?
-        .elements_indexed()
-        .find(|(_, region)| region.attr(&Ns::Text, "id") == Some(id))?;
-    Some([list.as_slice(), &[at]].concat())
+    list_paths(content).into_iter().find_map(|list| {
+        let (at, _) = content
+            .at(&list)?
+            .elements_indexed()
+            .find(|(_, region)| region.attr(&Ns::Text, "id") == Some(id))?;
+        Some([list.as_slice(), &[at]].concat())
+    })
 }
 
 /// Every change mark in the body, with the change it names, in document
@@ -210,12 +238,12 @@ fn forget(content: &mut Element, id: &str, marks: &[Vec<usize>]) -> Result<(), R
     }
     let region = region_path(content, id).ok_or(Refused::NotFound)?;
     take_out(content, &region)?;
-    if let Some(list) = list_path(content)
-        && content
-            .at(&list)
-            .is_some_and(|l| l.elements().next().is_none() && l.attrs.is_empty())
+    let list = &region[..region.len() - 1];
+    if content
+        .at(list)
+        .is_some_and(|l| l.elements().next().is_none() && l.attrs.is_empty())
     {
-        take_out(content, &list)?;
+        take_out(content, list)?;
     }
     Ok(())
 }

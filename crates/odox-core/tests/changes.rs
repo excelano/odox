@@ -247,3 +247,32 @@ fn a_paragraphs_change_marks_are_found_where_they_stand() {
     let found = odox_core::edit::change_marks(first);
     assert_eq!(found, vec![(5, "start", id.clone()), (17, "end", id)]);
 }
+
+#[test]
+fn a_headers_and_a_footers_changes_are_read_and_decided_in_the_styles_part() {
+    let band = |local: &str, id: &str| {
+        format!(
+            r#"<style:{local}><text:tracked-changes><text:changed-region text:id="{id}"><text:insertion/></text:changed-region></text:tracked-changes><text:p>A<text:change-start text:change-id="{id}"/>new<text:change-end text:change-id="{id}"/></text:p></style:{local}>"#
+        )
+    };
+    let source = format!(
+        r#"<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"><office:master-styles><style:master-page style:name="Standard">{}{}</style:master-page></office:master-styles></office:document-styles>"#,
+        band("header", "h"),
+        band("footer", "f"),
+    );
+    let mut part = xml::parse(source.as_bytes(), "styles").expect("it parses");
+    let ids: Vec<String> = changes(&part).into_iter().map(|c| c.id).collect();
+    assert_eq!(ids, ["h", "f"]);
+    reject(&mut part, "f").expect("the footer's");
+    let shown = |part: &Element, local: &str| {
+        text(
+            part.descendant(&Ns::Style, local)
+                .and_then(|band| band.child(&Ns::Text, "p"))
+                .expect("its paragraph"),
+        )
+    };
+    assert_eq!(shown(&part, "footer"), "A");
+    assert_eq!(shown(&part, "header"), "Anew");
+    let left: Vec<String> = changes(&part).into_iter().map(|c| c.id).collect();
+    assert_eq!(left, ["h"]);
+}
