@@ -70,16 +70,11 @@ fn lay_out(
     faces: &mut Faces,
 ) -> Result<crate::Laid, Refusal> {
     let mut blocks = blocks(document, Some(options.today));
-    let fielded = model::has_page_fields(&blocks);
-    let mut filled_with = None;
     for _ in 0..FILLS {
         let (laid, found) = lay_out_blocks(document, options, faces, &blocks)?;
-        let now = (found, laid.pages.len());
-        if !fielded || filled_with.as_ref() == Some(&now) {
+        if !model::fill_page_fields(&mut blocks, &found, laid.pages.len()) {
             return Ok(laid);
         }
-        model::fill_page_fields(&mut blocks, &now.0, now.1);
-        filled_with = Some(now);
     }
     lay_out_blocks(document, options, faces, &blocks).map(|(laid, _)| laid)
 }
@@ -701,6 +696,36 @@ mod tests {
         let count = pages.len();
         assert!(!pages[0].contains("of 1"), "{}", pages[0]);
         assert!(pages[0].contains(&format!("of {count}")));
+    }
+
+    #[test]
+    fn what_a_page_field_showed_before_leaves_nothing_in_the_pdf() {
+        let pdf = |shown: &str| {
+            let field = format!(
+                r#"<text:p>Page <text:page-number text:select-page="current">{shown}</text:page-number></text:p>"#
+            );
+            let options = Options {
+                title: "Untitled".to_owned(),
+                language: "en-US".to_owned(),
+                untitled_slide: "Slide {number}".to_owned(),
+                today: (2026, 1, 1),
+                creator: None,
+                accept_shortfalls: false,
+            };
+            super::export(&with_note_in(&format!("{field}{}", filler(70))), &options)
+                .expect("exported")
+                .pdf
+        };
+        assert!(pdf("1") == pdf("QXZ@%"), "the same file");
+    }
+
+    #[test]
+    fn page_fields_that_show_their_pages_already_are_not_changed() {
+        let document = with_page_fields();
+        let mut blocks = super::blocks(&document, None);
+        let found = std::collections::HashMap::new();
+        assert!(super::model::fill_page_fields(&mut blocks, &found, 3));
+        assert!(!super::model::fill_page_fields(&mut blocks, &found, 3));
     }
 
     fn filler(lines: usize) -> String {

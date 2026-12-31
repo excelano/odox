@@ -141,9 +141,12 @@ impl PageField {
 impl Paragraph {
     /// Show one of its page fields as it comes to on a page of so many, the
     /// runs moving with the characters.
-    pub(crate) fn fill_field(&mut self, at: usize, page: usize, pages: usize) {
+    pub(crate) fn fill_field(&mut self, at: usize, page: usize, pages: usize) -> bool {
         let (range, field) = self.page_fields[at].clone();
         let shown = field.shown(page, pages);
+        if self.text[range.clone()] == shown {
+            return false;
+        }
         let delta = shown.len().cast_signed() - range.len().cast_signed();
         self.text.replace_range(range.clone(), &shown);
         let moved = |at: usize| at.saturating_add_signed(delta);
@@ -177,6 +180,7 @@ impl Paragraph {
             *other = moved(other.start)..moved(other.end);
         }
         self.page_fields[at].0 = range.start..range.start + shown.len();
+        true
     }
 
     /// A line of text in one style and nothing else: a list label.
@@ -968,21 +972,16 @@ pub(crate) fn undescribed(blocks: &[Block], into: &mut Vec<Vec<usize>>) {
     }
 }
 
-/// Whether any paragraph among blocks has page fields.
-pub(crate) fn has_page_fields(blocks: &[Block]) -> bool {
-    let mut any = false;
-    each_paragraph(blocks, &mut |paragraph| any |= paragraph.fielded.is_some());
-    any
-}
-
 /// Fill every page field among blocks: a page number with the page it was
 /// found on, and every page count with the count. A page number found on no
-/// page keeps what it shows.
+/// page keeps what it shows. Answers whether any field shows something else
+/// than it did.
 pub(crate) fn fill_page_fields(
     blocks: &mut [Block],
     page_of: &std::collections::HashMap<(usize, usize), usize>,
     pages: usize,
-) {
+) -> bool {
+    let mut changed = false;
     each_paragraph_mut(blocks, &mut |paragraph| {
         let Some(fielded) = paragraph.fielded else {
             return;
@@ -991,36 +990,11 @@ pub(crate) fn fill_page_fields(
             let page = page_of.get(&(fielded, at)).copied();
             let count = matches!(paragraph.page_fields[at].1, PageField::Count { .. });
             if let Some(page) = page.or(count.then_some(1)) {
-                paragraph.fill_field(at, page, pages);
+                changed |= paragraph.fill_field(at, page, pages);
             }
         }
     });
-}
-
-fn each_paragraph(blocks: &[Block], each: &mut impl FnMut(&Paragraph)) {
-    for block in blocks {
-        match block {
-            Block::Paragraph(paragraph) => {
-                each(paragraph);
-                for note in &paragraph.footnotes {
-                    each_paragraph(&note.blocks, each);
-                }
-            }
-            Block::List(list) => {
-                for item in &list.items {
-                    each_paragraph(&item.blocks, each);
-                }
-            }
-            Block::Table(table) => {
-                for cell in table.rows.iter().flatten() {
-                    each_paragraph(&cell.blocks, each);
-                }
-            }
-            Block::TextBox(text_box) => each_paragraph(&text_box.blocks, each),
-            Block::Note(note) => each_paragraph(&note.blocks, each),
-            _ => {}
-        }
-    }
+    changed
 }
 
 fn each_paragraph_mut(blocks: &mut [Block], each: &mut impl FnMut(&mut Paragraph)) {
