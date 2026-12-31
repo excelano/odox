@@ -62,7 +62,7 @@ pub mod toolbar;
 pub use edit::{Caret, Editing};
 pub use export::Export;
 pub use find::{Found, Highlights, Replaced};
-pub use flow::{Flow, Pictures};
+pub use flow::{Flow, Pictures, Tracked};
 pub use flow_model::{Block, FlowModel, LinkHere, PageEditor, Picture, page_editor};
 pub use i18n::mark;
 pub use settings::Settings;

@@ -15,6 +15,7 @@
 
 use std::collections::HashMap;
 use std::ops::Range;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use eframe::egui::emath::TSTransform;
@@ -224,6 +225,40 @@ pub struct Turned {
     pub pointer: Option<Pos2>,
 }
 
+/// A document's tracked changes, for a view to keep between frames.
+#[derive(Default)]
+pub struct Tracked {
+    /// Each change by its id, with its author's place in the order the
+    /// authors first appear in.
+    by_id: HashMap<String, (edit::Change, usize)>,
+}
+
+impl Tracked {
+    /// The changes a document's content records.
+    pub fn read(content: &Element) -> Self {
+        let mut authors: Vec<Option<String>> = Vec::new();
+        let by_id = edit::changes(content)
+            .into_iter()
+            .map(|change| {
+                let author = authors
+                    .iter()
+                    .position(|a| *a == change.author)
+                    .unwrap_or_else(|| {
+                        authors.push(change.author.clone());
+                        authors.len() - 1
+                    });
+                (change.id.clone(), (change, author))
+            })
+            .collect();
+        Self { by_id }
+    }
+
+    /// Whether there are none.
+    pub fn is_empty(&self) -> bool {
+        self.by_id.is_empty()
+    }
+}
+
 /// The state a run of blocks is drawn with.
 pub struct Flow<'a> {
     /// The document, for its styles and its pictures.
@@ -270,7 +305,7 @@ pub struct Flow<'a> {
     pub selectable: bool,
     /// The style of the shape the flow is drawn in, under each paragraph's
     /// own, as [`Properties::in_shape`] lays them.
-    pub under: Option<std::rc::Rc<Properties>>,
+    pub under: Option<Rc<Properties>>,
     /// Where the flow is laid out upright and drawn turned onto a shape.
     pub turned: Option<Turned>,
     /// Whether formatting marks are drawn over the text ([`crate::marks`]).
@@ -290,9 +325,9 @@ pub struct Flow<'a> {
     /// Where each language begins in the paragraph being laid out, by drawn
     /// character, as its runs say.
     spoken: std::cell::RefCell<Vec<(usize, Option<String>)>>,
-    /// The document's tracked changes, each with its author's ink, read the
+    /// The document's tracked changes, given by [`Self::track`] or read the
     /// first time a paragraph asks.
-    tracked: std::cell::OnceCell<HashMap<String, (edit::Change, Color32)>>,
+    tracked: std::cell::OnceCell<Rc<Tracked>>,
     /// Today, which a date that follows the day shows.
     today: (i64, i64, i64),
     /// The insertion the text being laid out is in, and its ink.
@@ -478,7 +513,7 @@ impl Flow<'_> {
     }
 
     /// The resolved style of a paragraph or heading.
-    fn style_of(&self, element: &Element, family: &Family) -> std::rc::Rc<Properties> {
+    fn style_of(&self, element: &Element, family: &Family) -> Rc<Properties> {
         let name = element
             .attr(&Ns::Text, "style-name")
             .or_else(|| element.attr(&Ns::Table, "style-name"))
@@ -487,7 +522,7 @@ impl Flow<'_> {
     }
 
     /// A paragraph's style, over the shape's it is drawn in where there is one.
-    fn paragraph_style(&self, element: &Element) -> std::rc::Rc<Properties> {
+    fn paragraph_style(&self, element: &Element) -> Rc<Properties> {
         let properties = self.style_of(element, &Family::Paragraph);
         match &self.under {
             Some(shape) => std::rc::Rc::new(properties.in_shape(shape)),
@@ -1407,44 +1442,37 @@ fn edge_of(borders: &odox_core::Edges<Border>, edge: Edge) -> Option<Border> {
 }
 
 impl Flow<'_> {
-    /// The document's tracked changes by id, each with an ink for its author:
-    /// one of a fixed set, by the order the authors first appear in.
-    fn tracked(&self) -> &HashMap<String, (edit::Change, Color32)> {
-        self.tracked.get_or_init(|| {
-            let dark = self.palette.paper.intensity() < 0.5;
-            let inks: [[u8; 3]; 5] = if dark {
-                [
-                    [0x72, 0x9f, 0xcf],
-                    [0xff, 0x80, 0x80],
-                    [0x8a, 0xe2, 0x34],
-                    [0xd6, 0x9e, 0xf0],
-                    [0xff, 0xbf, 0x60],
-                ]
-            } else {
-                [
-                    [0x2a, 0x60, 0x99],
-                    [0xc9, 0x21, 0x1e],
-                    [0x15, 0x84, 0x66],
-                    [0x80, 0x00, 0x80],
-                    [0xb8, 0x5c, 0x00],
-                ]
-            };
-            let mut authors: Vec<Option<String>> = Vec::new();
-            edit::changes(&self.document.content)
-                .into_iter()
-                .map(|change| {
-                    let index = authors
-                        .iter()
-                        .position(|a| *a == change.author)
-                        .unwrap_or_else(|| {
-                            authors.push(change.author.clone());
-                            authors.len() - 1
-                        });
-                    let [r, g, b] = inks[index % inks.len()];
-                    (change.id.clone(), (change, Color32::from_rgb(r, g, b)))
-                })
-                .collect()
-        })
+    /// A tracked change by its id, with the ink of its author.
+    fn tracked(&self, id: &str) -> Option<(&edit::Change, Color32)> {
+        const LIGHT: [[u8; 3]; 5] = [
+            [0x2a, 0x60, 0x99],
+            [0xc9, 0x21, 0x1e],
+            [0x15, 0x84, 0x66],
+            [0x80, 0x00, 0x80],
+            [0xb8, 0x5c, 0x00],
+        ];
+        const DARK: [[u8; 3]; 5] = [
+            [0x72, 0x9f, 0xcf],
+            [0xff, 0x80, 0x80],
+            [0x8a, 0xe2, 0x34],
+            [0xd6, 0x9e, 0xf0],
+            [0xff, 0xbf, 0x60],
+        ];
+        let (change, author) = self
+            .tracked
+            .get_or_init(|| Rc::new(Tracked::read(&self.document.content)))
+            .by_id
+            .get(id)?;
+        let dark = self.palette.paper.intensity() < 0.5;
+        let inks = if dark { DARK } else { LIGHT };
+        let [r, g, b] = inks[author % inks.len()];
+        Some((change, Color32::from_rgb(r, g, b)))
+    }
+
+    /// Draw with tracked changes read already, rather than read them from the
+    /// document when a paragraph asks.
+    pub fn track(&mut self, tracked: Rc<Tracked>) {
+        self.tracked = std::cell::OnceCell::from(tracked);
     }
 
     /// Draw a mark or a field. A mark's contents are the paragraph's text; a
@@ -1487,13 +1515,13 @@ impl Flow<'_> {
         let change = || {
             element
                 .attr(&Ns::Text, "change-id")
-                .and_then(|id| self.tracked().get(id))
+                .and_then(|id| self.tracked(id))
         };
         if element.is(&Ns::Text, "change-start") {
             if let Some((change, ink)) = change()
                 && change.kind == edit::ChangeKind::Insertion
             {
-                *self.inserting.borrow_mut() = Some((change.id.clone(), *ink));
+                *self.inserting.borrow_mut() = Some((change.id.clone(), ink));
             }
         } else if element.is(&Ns::Text, "change-end") {
             let mut inserting = self.inserting.borrow_mut();
@@ -1506,8 +1534,8 @@ impl Flow<'_> {
                 && let Some(deleted) = &change.deleted
             {
                 let mut struck = format.clone();
-                struck.color = *ink;
-                struck.strikethrough = Stroke::new(1.0 * self.zoom, *ink);
+                struck.color = ink;
+                struck.strikethrough = Stroke::new(1.0 * self.zoom, ink);
                 job.atom(&deleted.replace('\n', " \u{b6} "), 0, struck);
             }
         } else {
@@ -1543,8 +1571,7 @@ impl Flow<'_> {
                 }
                 _ => {
                     let shown = self
-                        .tracked()
-                        .get(&id)
+                        .tracked(&id)
                         .and_then(|(c, _)| c.deleted.as_ref())
                         .map_or(0, |d| d.chars().count() + 2);
                     let start = map.to_galley(at.min(map.model_len()));
@@ -1562,7 +1589,7 @@ impl Flow<'_> {
         }
         let editable = self.page.is_some() && !self.detached;
         for (id, rect) in found {
-            let Some((change, _)) = self.tracked().get(&id).cloned() else {
+            let Some(change) = self.tracked(&id).map(|(change, _)| change.clone()) else {
                 continue;
             };
             let what = match change.kind {

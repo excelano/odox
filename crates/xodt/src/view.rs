@@ -4,6 +4,7 @@
 // Built with AI assistance (Claude, Anthropic)
 
 use std::path::Path;
+use std::rc::Rc;
 
 use eframe::egui::scroll_area::ScrollAreaOutput;
 use eframe::egui::{self, Pos2, Rect, Ui};
@@ -21,8 +22,8 @@ use odox_ui::page_setup::PageSetupQuestion;
 use odox_ui::picture_question::PictureQuestion;
 use odox_ui::toolbar::{self, Command, MenuState};
 use odox_ui::{
-    Caret, Editing, Export, Flow, FlowModel, Found, Notice, PageEditor, Pictures, View, Zoom,
-    fonts, marks, page_editor,
+    Caret, Editing, Export, Flow, FlowModel, Found, Notice, PageEditor, Pictures, Tracked, View,
+    Zoom, fonts, marks, page_editor,
 };
 
 const MARGIN: f32 = 24.0;
@@ -149,6 +150,23 @@ impl Scroll {
     }
 }
 
+/// The document's tracked changes, read again only when it changes.
+#[derive(Default)]
+struct Changes {
+    of: Option<u64>,
+    read: Rc<Tracked>,
+}
+
+impl Changes {
+    fn at(&mut self, content: &odox_core::Element, revision: u64) -> Rc<Tracked> {
+        if self.of != Some(revision) {
+            self.read = Rc::new(Tracked::read(content));
+            self.of = Some(revision);
+        }
+        Rc::clone(&self.read)
+    }
+}
+
 /// How much text the document holds, and the selection when there is one,
 /// counted again only when the text or the selection changes.
 #[derive(Default)]
@@ -261,6 +279,7 @@ pub struct TextView {
     export: Export,
     scroll: Scroll,
     counted: Counted,
+    changes: Changes,
     /// The size asked of a table to put in, while the question is up.
     table_size: Option<(usize, usize)>,
     /// The size the question was answered with, put in on the next frame.
@@ -300,6 +319,7 @@ impl Default for TextView {
             export: Export::default(),
             scroll: Scroll::default(),
             counted: Counted::default(),
+            changes: Changes::default(),
             table_size: None,
             picture_question: None,
             picture_wanted: None,
@@ -337,6 +357,7 @@ impl View for TextView {
         self.page.clear();
         self.found.clear();
         self.counted = Counted::default();
+        self.changes = Changes::default();
         self.load_fonts(ctx);
         Ok(())
     }
@@ -358,6 +379,7 @@ impl View for TextView {
         self.found.clear();
         self.scroll = Scroll::default();
         self.counted = Counted::default();
+        self.changes = Changes::default();
     }
 
     fn is_open(&self) -> bool {
@@ -497,7 +519,10 @@ impl View for TextView {
         }
         self.scroll.paging(ui, keys, &self.counted);
 
-        changes_bar(ui, &document.document.content, edit_mode, &mut self.wanted);
+        let content = &document.document.content;
+        if !self.changes.at(content, editing.revision()).is_empty() {
+            changes_bar(ui, content, edit_mode, &mut self.wanted);
+        }
         let (area, anchor) = self.scroll.area(ui, scale);
         let output = area.show(ui, |ui| {
             // What was typed goes into the tree before it is laid out, so
@@ -522,6 +547,9 @@ impl View for TextView {
             let Some(body) = document.body() else {
                 return;
             };
+            let changes = self
+                .changes
+                .at(&document.document.content, editing.revision());
             ui.vertical_centered(|ui| {
                 let width = page.min(ui.available_width() - margin * 2.0).max(80.0);
                 let palette = odox_ui::format::Palette::for_theme(ui.visuals().dark_mode);
@@ -559,7 +587,7 @@ impl View for TextView {
                                 &document.document,
                                 &mut self.pictures,
                                 (header, page),
-                                palette,
+                                (palette, Rc::clone(&changes)),
                                 (scale, width),
                                 clickable,
                             );
@@ -577,6 +605,7 @@ impl View for TextView {
                                 let mut flow =
                                     Flow::new(&document.document, &mut self.pictures, scale);
                                 flow.palette = palette;
+                                flow.track(Rc::clone(&changes));
                                 flow.scroll_to_heading = self.scroll_to.take();
                                 flow.scroll_to_place = self.place.take();
                                 flow.page =
@@ -614,7 +643,7 @@ impl View for TextView {
                                 &document.document,
                                 &mut self.pictures,
                                 (footer, page),
-                                palette,
+                                (palette, Rc::clone(&changes)),
                                 (scale, width),
                                 clickable,
                             );
@@ -1242,7 +1271,7 @@ fn band_drawn(
     document: &odox_core::Document,
     pictures: &mut Pictures,
     (band, page): (&odox_core::Element, Option<&mut PageEditor>),
-    palette: odox_ui::format::Palette,
+    (palette, changes): (odox_ui::format::Palette, Rc<Tracked>),
     (scale, width): (f32, f32),
     clickable: bool,
 ) -> (bool, Option<Correction>) {
@@ -1251,6 +1280,7 @@ fn band_drawn(
         .scope(|ui| {
             let mut flow = Flow::new(document, pictures, scale);
             flow.palette = palette;
+            flow.track(changes);
             flow.page = page;
             flow.blocks(ui, band, width);
             corrected = flow.corrected.take();
@@ -1324,9 +1354,6 @@ fn region_model<'d>(
 /// The bar over a page with tracked changes, saying so, and in edit mode
 /// offering to accept or reject them all.
 fn changes_bar(ui: &mut Ui, content: &odox_core::Element, edit_mode: bool, wanted: &mut Wanted) {
-    if odox_core::edit::changes(content).is_empty() {
-        return;
-    }
     ui.horizontal_wrapped(|ui| {
         ui.label(t("This document has tracked changes."));
         if odox_core::edit::tracking(content) {
