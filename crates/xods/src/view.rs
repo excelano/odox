@@ -207,6 +207,19 @@ impl Place {
         from + metrics.row(row).0
     }
 
+    /// Where a cell's top left corner is to the pane another cell is in.
+    fn within(
+        self,
+        metrics: &Metrics,
+        (pane_row, pane_column): (usize, usize),
+        (row, column): (usize, usize),
+    ) -> egui::Pos2 {
+        pos2(
+            self.x(metrics, pane_column) - metrics.column(pane_column).0 + metrics.column(column).0,
+            self.y(metrics, pane_row) - metrics.row(pane_row).0 + metrics.row(row).0,
+        )
+    }
+
     /// A cell's top left corner.
     fn at(self, metrics: &Metrics, row: usize, column: usize) -> egui::Pos2 {
         pos2(self.x(metrics, column), self.y(metrics, row))
@@ -236,8 +249,9 @@ struct Sheets<'a> {
 }
 
 /// The sheet's pictures and shapes, over its cells: each placed from the
-/// cell it stands in, and kept inside the pane of frozen or scrolling cells
-/// that cell is drawn in.
+/// cell it stands in, in the pane of frozen or scrolling cells that cell is
+/// drawn in. One that reaches out of the frozen cells goes on in the panes
+/// beside them, where it scrolls with the cells it is over there.
 fn drawings(
     ui: &mut Ui,
     document: &SheetDocument,
@@ -255,7 +269,7 @@ fn drawings(
     } = *drawn;
     let (rows, columns) = (metrics.rows.len() - 1, metrics.columns.len() - 1);
     for drawing in document.drawings(index) {
-        let (Some([x, y, ..]), Some((row, column, within))) = (
+        let (Some([x, y, across, down]), Some((row, column, within))) = (
             document.drawing_place(sheet, &drawing),
             document.drawing_cell(sheet, &drawing),
         ) else {
@@ -265,16 +279,38 @@ fn drawings(
             continue;
         }
         let within = vec2(within.0, within.1) * zoom;
-        let corner = place.at(metrics, row, column) + within;
         let (width, height) = metrics.size();
-        let canvas_page = Rect::from_min_size(corner - vec2(x, y) * zoom, vec2(width, height));
-        let clip = pane(row, column);
-        ui.scope(|ui| {
-            ui.set_clip_rect(clip);
-            let mut canvas = Canvas::new(&document.document, pictures, canvas_page, zoom, palette);
-            canvas.shape(ui, drawing.element);
-        });
+        for (pane_row, pane_column) in panes_reached(place.frozen, (row, column)) {
+            let corner = place.within(metrics, (pane_row, pane_column), (row, column)) + within;
+            let clip = pane(pane_row, pane_column);
+            let own = (pane_row, pane_column) == (row, column);
+            let covers = Rect::from_min_size(corner, vec2(across, down) * zoom);
+            if !own && !covers.intersects(clip) {
+                continue;
+            }
+            let canvas_page = Rect::from_min_size(corner - vec2(x, y) * zoom, vec2(width, height));
+            ui.scope(|ui| {
+                ui.set_clip_rect(clip);
+                let mut canvas =
+                    Canvas::new(&document.document, pictures, canvas_page, zoom, palette);
+                canvas.shape(ui, drawing.element);
+            });
+        }
     }
+}
+
+/// A cell in each pane that something standing in a cell can reach: the
+/// cell's own, and from a frozen row or column the ones it does not freeze.
+fn panes_reached(
+    frozen: (usize, usize),
+    (row, column): (usize, usize),
+) -> impl Iterator<Item = (usize, usize)> {
+    let rows = std::iter::once(row).chain((row < frozen.0).then_some(frozen.0));
+    rows.flat_map(move |r| {
+        std::iter::once(column)
+            .chain((column < frozen.1).then_some(frozen.1))
+            .map(move |c| (r, c))
+    })
 }
 
 /// What a frame paints cells with.
@@ -3487,6 +3523,15 @@ mod tests {
             .cell(sheet, row, column)
             .map(|cell| cell.text())
             .unwrap_or_default()
+    }
+
+    #[test]
+    fn a_drawing_in_the_frozen_cells_reaches_the_panes_beside_them() {
+        let reached = |cell| super::panes_reached((2, 1), cell).collect::<Vec<_>>();
+        assert_eq!(reached((0, 0)), [(0, 0), (0, 1), (2, 0), (2, 1)]);
+        assert_eq!(reached((1, 3)), [(1, 3), (2, 3)]);
+        assert_eq!(reached((5, 0)), [(5, 0), (5, 1)]);
+        assert_eq!(reached((5, 3)), [(5, 3)]);
     }
 
     #[test]
