@@ -84,11 +84,11 @@ fn shown(presentation: &Presentation) -> impl Iterator<Item = Slide<'_>> {
 /// Export a presentation as PDF/UA-1.
 pub(crate) fn export(presentation: &Presentation, options: &Options) -> Result<Exported, Refusal> {
     let missing = undescribed(presentation);
-    if !missing.is_empty() && !options.printing {
+    if !missing.is_empty() && !options.accept_shortfalls {
         return Err(Refusal::Undescribed(missing));
     }
     let document = &presentation.document;
-    let mut faces = Faces::new();
+    let mut faces = Faces::accepting_missing(options.accept_shortfalls);
     let laid = lay_out(presentation, options, &mut faces)?;
     crate::write(
         laid,
@@ -97,7 +97,8 @@ pub(crate) fn export(presentation: &Presentation, options: &Options) -> Result<E
             title: crate::title(document, options),
             language: crate::language(document, "graphic")
                 .unwrap_or_else(|| options.language.clone()),
-            creator: "Odox Deck",
+            creator: crate::creator(options, "Odox Deck"),
+            undescribed: missing.len(),
         },
     )
 }
@@ -542,7 +543,11 @@ impl Slides<'_, '_, '_> {
                     let node = self.layout.tree.group(Some(parent), Tag::Figure(Some(alt)));
                     Some(self.layout.tree.leaf(node))
                 }
-                Description::Decorative | Description::Missing => None,
+                Description::Missing => {
+                    let node = self.layout.tree.group(Some(parent), Tag::Figure(None));
+                    Some(self.layout.tree.leaf(node))
+                }
+                Description::Decorative => None,
             };
             return Ok(vec![if place.is_upright() {
                 Item::Image {
@@ -938,7 +943,8 @@ mod tests {
             language: "en-US".to_owned(),
             untitled_slide: "Slide {number}".to_owned(),
             today: (2026, 1, 1),
-            printing: false,
+            creator: None,
+            accept_shortfalls: false,
         }
     }
 

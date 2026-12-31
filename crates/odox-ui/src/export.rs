@@ -328,7 +328,8 @@ impl Export {
             language: reading_language(),
             untitled_slide: t("Slide {number}").to_owned(),
             today: crate::today(),
-            printing: print.is_some(),
+            creator: None,
+            accept_shortfalls: print.is_some(),
         };
         let file = target.file_name().map_or_else(
             || target.display().to_string(),

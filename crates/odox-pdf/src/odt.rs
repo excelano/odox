@@ -43,7 +43,11 @@ fn blocks(document: &TextDocument, today: Option<(i64, i64, i64)>) -> Vec<Block>
 /// A figure says nothing in place of its picture, a font or a character
 /// cannot be embedded, or the writer refused what it was given.
 pub fn export(document: &TextDocument, options: &Options) -> Result<Exported, Refusal> {
-    let mut faces = Faces::new();
+    let missing = undescribed(document);
+    if !missing.is_empty() && !options.accept_shortfalls {
+        return Err(Refusal::Undescribed(missing));
+    }
+    let mut faces = Faces::accepting_missing(options.accept_shortfalls);
     let laid = lay_out(document, options, &mut faces)?;
     crate::write(
         laid,
@@ -52,7 +56,8 @@ pub fn export(document: &TextDocument, options: &Options) -> Result<Exported, Re
             title: crate::title(&document.document, options),
             language: crate::language(&document.document, "paragraph")
                 .unwrap_or_else(|| options.language.clone()),
-            creator: "Odox Text",
+            creator: crate::creator(options, "Odox Text"),
+            undescribed: missing.len(),
         },
     )
 }
@@ -64,13 +69,7 @@ fn lay_out(
     options: &Options,
     faces: &mut Faces,
 ) -> Result<crate::Laid, Refusal> {
-    let blocks = blocks(document, Some(options.today));
-    let mut missing = Vec::new();
-    model::undescribed(&blocks, &mut missing);
-    if !missing.is_empty() && !options.printing {
-        return Err(Refusal::Undescribed(missing));
-    }
-    let mut blocks = blocks;
+    let mut blocks = blocks(document, Some(options.today));
     let fielded = model::has_page_fields(&blocks);
     let mut filled_with = None;
     for _ in 0..FILLS {
@@ -479,7 +478,8 @@ mod tests {
             language: "en-US".to_owned(),
             untitled_slide: "Slide {number}".to_owned(),
             today: (2026, 1, 1),
-            printing: false,
+            creator: None,
+            accept_shortfalls: false,
         };
         let pages = |document: &TextDocument| {
             lay_out(document, &options, &mut Faces::new())
@@ -538,7 +538,8 @@ mod tests {
             language: "en-US".to_owned(),
             untitled_slide: "Slide {number}".to_owned(),
             today: (2026, 1, 1),
-            printing: false,
+            creator: None,
+            accept_shortfalls: false,
         };
         let laid = lay_out(&document, &options, &mut Faces::new()).expect("laid out");
         let found = |said: &str| {
@@ -584,7 +585,8 @@ mod tests {
             language: "en-US".to_owned(),
             untitled_slide: "Slide {number}".to_owned(),
             today: (2026, 1, 1),
-            printing: false,
+            creator: None,
+            accept_shortfalls: false,
         };
         let laid = lay_out(document, &options, &mut Faces::new()).expect("laid out");
         fn texts(item: &layout::Item, into: &mut String) {
@@ -647,7 +649,8 @@ mod tests {
             language: "en-US".to_owned(),
             untitled_slide: "Slide {number}".to_owned(),
             today: (2026, 1, 1),
-            printing: false,
+            creator: None,
+            accept_shortfalls: false,
         };
         let laid = lay_out(document, &options, &mut Faces::new()).expect("laid out");
         fn texts(item: &layout::Item, into: &mut String) {
@@ -765,7 +768,8 @@ mod tests {
             language: "en-US".to_owned(),
             untitled_slide: "Slide {number}".to_owned(),
             today: (2026, 1, 1),
-            printing: false,
+            creator: None,
+            accept_shortfalls: false,
         };
         let link = r#"<text:a xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="https://example.com/">Name</text:a>"#;
         let rows = "<table:table-row><table:table-cell><text:p>Row</text:p></table:table-cell></table:table-row>".repeat(100);
@@ -775,6 +779,78 @@ mod tests {
             ));
             assert!(page_texts(&document).len() > 1, "the table runs on");
             assert!(export(&document, &options).is_ok(), "header {header:?}");
+        }
+    }
+
+    /// The mark of PDF/UA in a PDF's metadata.
+    fn says_pdf_ua(pdf: &[u8]) -> bool {
+        pdf.windows(7).any(|bytes| bytes == b"pdfuaid")
+    }
+
+    #[test]
+    fn what_keeps_a_pdf_from_being_pdf_ua_is_refused_or_reported() {
+        let options = |accept_shortfalls| Options {
+            title: "Untitled".to_owned(),
+            language: "en-US".to_owned(),
+            untitled_slide: "Slide {number}".to_owned(),
+            today: (2026, 1, 1),
+            creator: None,
+            accept_shortfalls,
+        };
+        let plain = with_note_in("<text:p>Body text</text:p>");
+        let done = export(&plain, &options(true)).expect("exported");
+        assert_eq!(done.shortfalls, []);
+        assert!(says_pdf_ua(&done.pdf));
+
+        let glyph = with_note_in("<text:p>Body \u{FDD8} text \u{FDD8}</text:p>");
+        assert_eq!(
+            export(&glyph, &options(false)).err(),
+            Some(Refusal::Glyph('\u{FDD8}'))
+        );
+        let done = export(&glyph, &options(true)).expect("exported");
+        assert_eq!(done.shortfalls, [crate::Shortfall::Glyph('\u{FDD8}')]);
+        assert!(!says_pdf_ua(&done.pdf));
+
+        let bytes = std::fs::read(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../corpus/libreoffice/export.odt"),
+        )
+        .expect("the export fixture");
+        let mut picture = TextDocument::read(&bytes).expect("it reads");
+        let body = picture.body_path().expect("a body");
+        for figure in odox_core::edit::figures(picture.body().expect("a body")) {
+            let path = [body.clone(), figure].concat();
+            let frame = picture.document.content.at_mut(&path).expect("a frame");
+            frame.children.retain(|n| {
+                !matches!(n, odox_core::Node::Element(e) if e.is(&odox_core::Ns::Svg, "title") || e.is(&odox_core::Ns::Svg, "desc"))
+            });
+        }
+        let count = undescribed(&picture).len();
+        assert!(count > 0);
+        assert!(export(&picture, &options(false)).is_err());
+        let done = export(&picture, &options(true)).expect("exported");
+        assert_eq!(done.shortfalls, [crate::Shortfall::Undescribed(count)]);
+        assert!(!says_pdf_ua(&done.pdf));
+    }
+
+    #[test]
+    fn a_pdf_names_the_program_that_made_it() {
+        let document = with_note_in("<text:p>Body text</text:p>");
+        for (creator, said) in [(None, "Odox Text"), (Some("waddle".to_owned()), "waddle")] {
+            let options = Options {
+                title: "Untitled".to_owned(),
+                language: "en-US".to_owned(),
+                untitled_slide: "Slide {number}".to_owned(),
+                today: (2026, 1, 1),
+                creator,
+                accept_shortfalls: false,
+            };
+            let pdf = export(&document, &options).expect("exported").pdf;
+            assert!(
+                pdf.windows(said.len())
+                    .any(|bytes| bytes == said.as_bytes()),
+                "{said}"
+            );
         }
     }
 

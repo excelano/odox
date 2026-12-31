@@ -68,10 +68,10 @@ pub(crate) fn undescribed(document: &SheetDocument) -> Vec<Vec<usize>> {
 /// Export a spreadsheet as PDF/UA-1.
 pub(crate) fn export(document: &SheetDocument, options: &Options) -> Result<Exported, Refusal> {
     let missing = undescribed(document);
-    if !missing.is_empty() && !options.printing {
+    if !missing.is_empty() && !options.accept_shortfalls {
         return Err(Refusal::Undescribed(missing));
     }
-    let mut faces = Faces::new();
+    let mut faces = Faces::accepting_missing(options.accept_shortfalls);
     let laid = lay_out(document, options, &mut faces)?;
     crate::write(
         laid,
@@ -80,7 +80,8 @@ pub(crate) fn export(document: &SheetDocument, options: &Options) -> Result<Expo
             title: crate::title(&document.document, options),
             language: crate::language(&document.document, "table-cell")
                 .unwrap_or_else(|| options.language.clone()),
-            creator: "Odox Grid",
+            creator: crate::creator(options, "Odox Grid"),
+            undescribed: missing.len(),
         },
     )
 }
@@ -746,7 +747,8 @@ mod tests {
             language: "en-US".to_owned(),
             untitled_slide: "Slide {number}".to_owned(),
             today: (2026, 1, 1),
-            printing: false,
+            creator: None,
+            accept_shortfalls: false,
         }
     }
 

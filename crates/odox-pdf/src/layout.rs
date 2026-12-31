@@ -939,7 +939,11 @@ impl<'a> Layout<'a> {
                 let node = self.tree.group(parent, Tag::Figure(Some(alt.clone())));
                 Some(self.tree.leaf(node))
             }
-            Description::Decorative | Description::Missing => None,
+            Description::Missing => {
+                let node = self.tree.group(parent, Tag::Figure(None));
+                Some(self.tree.leaf(node))
+            }
+            Description::Decorative => None,
         };
         out.push(Piece {
             height: h,

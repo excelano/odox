@@ -62,10 +62,19 @@ pub(crate) struct Faces {
     fallbacks: HashMap<(char, Variant), Option<usize>>,
     coverage: HashMap<(usize, char), bool>,
     pub substituted: Vec<Substitution>,
+    /// The characters no face has, where they are drawn rather than refused.
+    pub missing: Vec<char>,
+    accept_missing: bool,
 }
 
 impl Faces {
+    /// Faces for an export that refuses a character none of them has.
+    #[cfg(test)]
     pub(crate) fn new() -> Self {
+        Self::accepting_missing(false)
+    }
+
+    pub(crate) fn accepting_missing(accept_missing: bool) -> Self {
         Self {
             database: odox_fonts::database(),
             faces: Vec::new(),
@@ -74,6 +83,8 @@ impl Faces {
             fallbacks: HashMap::new(),
             coverage: HashMap::new(),
             substituted: Vec::new(),
+            missing: Vec::new(),
+            accept_missing,
         }
     }
 
@@ -113,6 +124,21 @@ impl Faces {
         };
         self.requested.insert(key, face);
         Ok(face)
+    }
+
+    /// Take note of a character no face has.
+    ///
+    /// # Errors
+    ///
+    /// The export refuses such a character.
+    pub(crate) fn miss(&mut self, character: char) -> Result<(), Refusal> {
+        if !self.accept_missing {
+            return Err(Refusal::Glyph(character));
+        }
+        if !self.missing.contains(&character) {
+            self.missing.push(character);
+        }
+        Ok(())
     }
 
     /// Whether a face has a glyph for a character.

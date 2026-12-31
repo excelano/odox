@@ -62,9 +62,12 @@ pub struct Options {
     /// The date a slide's date that follows the clock shows, as year, month
     /// and day.
     pub today: (i64, i64, i64),
-    /// The PDF is made to be printed, not read: a picture that says nothing
-    /// in place of what it shows is drawn rather than refused.
-    pub printing: bool,
+    /// The program the PDF says made it, where that is not the Odox
+    /// application for the document's kind.
+    pub creator: Option<String>,
+    /// Make a PDF of a document that cannot be PDF/UA, without calling it
+    /// that, and say what it falls short in, rather than refuse it.
+    pub accept_shortfalls: bool,
 }
 
 /// A finished export.
@@ -73,6 +76,19 @@ pub struct Exported {
     pub pdf: Vec<u8>,
     /// Families drawn in another face because theirs may not be embedded.
     pub substituted: Vec<Substitution>,
+    /// What keeps the PDF from being PDF/UA; with nothing here it is.
+    pub shortfalls: Vec<Shortfall>,
+}
+
+/// Something a PDF/UA file needs that the document or the machine lacks.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shortfall {
+    /// This many figures have neither alternative text nor a mark that they
+    /// are decorative.
+    Undescribed(usize),
+    /// A character no face on the machine has, drawn as the box that stands
+    /// for a missing one.
+    Glyph(char),
 }
 
 /// Why an export was not made.
@@ -210,7 +226,9 @@ impl Page {
 pub(crate) struct About {
     pub title: String,
     pub language: String,
-    pub creator: &'static str,
+    pub creator: String,
+    /// How many figures say nothing in place of their picture.
+    pub undescribed: usize,
 }
 
 /// A document laid out onto pages.
@@ -222,16 +240,25 @@ pub(crate) struct Laid {
     pub headings: Vec<(u8, String, usize, f32)>,
 }
 
-/// Write laid-out pages as PDF/UA-1.
+/// Write laid-out pages as PDF/UA-1, or as a PDF that does not say it is where
+/// something keeps it from being one.
 pub(crate) fn write(laid: Laid, faces: Faces, about: &About) -> Result<Exported, Refusal> {
     let Laid {
         pages,
         tree,
         headings,
     } = laid;
+    let shortfalls: Vec<Shortfall> = (about.undescribed > 0)
+        .then_some(Shortfall::Undescribed(about.undescribed))
+        .into_iter()
+        .chain(faces.missing.iter().copied().map(Shortfall::Glyph))
+        .collect();
+    let mut configuration = ConfigurationBuilder::new();
+    if shortfalls.is_empty() {
+        configuration = configuration.with_accessibility_validator(Accessibility::UA1);
+    }
     let settings = SerializeSettings {
-        configuration: ConfigurationBuilder::new()
-            .with_accessibility_validator(Accessibility::UA1)
+        configuration: configuration
             .finish()
             .map_err(|e| Refusal::Writer(format!("{e:?}")))?,
         ..SerializeSettings::default()
@@ -270,7 +297,7 @@ pub(crate) fn write(laid: Laid, faces: Faces, about: &About) -> Result<Exported,
         Metadata::new()
             .title(about.title.clone())
             .language(about.language.clone())
-            .creator(about.creator.to_owned()),
+            .creator(about.creator.clone()),
     );
     let bytes = pdf
         .finish()
@@ -278,7 +305,16 @@ pub(crate) fn write(laid: Laid, faces: Faces, about: &About) -> Result<Exported,
     Ok(Exported {
         pdf: bytes,
         substituted: faces.substituted,
+        shortfalls,
     })
+}
+
+/// The program the PDF names as its maker.
+fn creator(options: &Options, application: &str) -> String {
+    options
+        .creator
+        .clone()
+        .unwrap_or_else(|| application.to_owned())
 }
 
 /// The document's own title, or the one the export was given.

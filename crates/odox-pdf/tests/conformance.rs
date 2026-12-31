@@ -34,7 +34,8 @@ fn options() -> Options {
         language: "en-US".to_owned(),
         untitled_slide: "Slide {number}".to_owned(),
         today: (2026, 1, 1),
-        printing: false,
+        creator: None,
+        accept_shortfalls: false,
     }
 }
 

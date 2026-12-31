@@ -70,9 +70,13 @@ pub(crate) fn shape(paragraph: &Paragraph, faces: &mut Faces) -> Result<Vec<Glyp
                     *face
                 }
                 _ if faces.covers(primary, character) => primary,
-                _ => faces
-                    .fallback(character, run.style.variant)
-                    .ok_or(Refusal::Glyph(character))?,
+                _ => match faces.fallback(character, run.style.variant) {
+                    Some(face) => face,
+                    None => {
+                        faces.miss(character)?;
+                        primary
+                    }
+                },
             };
             let backward = reversed(at);
             match segments.last_mut() {
@@ -107,7 +111,7 @@ fn shape_segment(
     (range, backward): (Range<usize>, bool),
     face: usize,
     run: usize,
-    faces: &Faces,
+    faces: &mut Faces,
     into: &mut Vec<Glyph>,
 ) -> Result<(), Refusal> {
     let loaded = faces.get(face);
@@ -132,7 +136,7 @@ fn shape_segment(
                 .chars()
                 .next()
                 .unwrap_or('\u{FFFD}');
-            return Err(Refusal::Glyph(character));
+            faces.miss(character)?;
         }
         #[allow(clippy::cast_precision_loss)]
         into.push(Glyph {

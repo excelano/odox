@@ -61,7 +61,8 @@ fn run(
                     i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
                 }),
         ),
-        printing: false,
+        creator: None,
+        accept_shortfalls: false,
     };
     document.export(&options)
 }

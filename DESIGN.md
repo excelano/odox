@@ -1422,9 +1422,10 @@ hand. The export is one flow in `odox-ui` for all three windows, over one trait
 in `odox-pdf` that each kind of document implements with a layout of its own.
 
 **Print is the export, handed to whatever prints** (`print.rs`). File > Print…
-and Ctrl+P make the same PDF on the export's thread, with `Options::printing`,
-which draws a picture that says nothing as decoration where the export would
-refuse it, so printing asks nothing. The PDF is written to a folder of the
+and Ctrl+P make the same PDF on the export's thread, with
+`Options::accept_shortfalls`, which draws a picture that says nothing, or a box for
+a character no font has, where the export would refuse it, and does not call the
+PDF PDF/UA then, so printing asks nothing. The PDF is written to a folder of the
 process's own in the temporary directory, one for each print so a viewer still
 holding the last does not stand in the way, under the document's name, and the
 same thread hands it over. On Linux that is the desktop portal's `PreparePrint`,
