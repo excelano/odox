@@ -384,10 +384,7 @@ impl<V: View> Shell<V> {
         let Some(document) = self.view.document_mut() else {
             return;
         };
-        match document.write_verified() {
-            Ok(bytes) => recovery.save(bytes, self.path.as_deref()),
-            Err(error) => self.error = Some(not_kept(&error.to_string())),
-        }
+        recovery.save(copy_of(document), self.path.as_deref());
         self.kept = (Some(revision), std::time::Instant::now());
     }
 
@@ -464,7 +461,8 @@ impl<V: View> Shell<V> {
                 self.editing.mark_unsaved();
                 self.editing.on = self.settings.open_in_edit_mode;
                 if let Some(recovery) = &self.recovery {
-                    recovery.save(bytes.to_vec(), self.path.as_deref());
+                    let bytes = bytes.to_vec();
+                    recovery.save(|| Ok(bytes), self.path.as_deref());
                     recovery.settle();
                     self.kept = (Some(self.editing.revision()), std::time::Instant::now());
                 }
@@ -913,12 +911,8 @@ impl<V: View> eframe::App for Shell<V> {
             return;
         };
         if self.unsaved() && !self.closing {
-            if let Some(bytes) = self
-                .view
-                .document_mut()
-                .and_then(|document| document.write_verified().ok())
-            {
-                recovery.save(bytes, self.path.as_deref());
+            if let Some(document) = self.view.document_mut() {
+                recovery.save(copy_of(document), self.path.as_deref());
             }
             recovery.leave();
         } else {
@@ -1517,6 +1511,12 @@ fn window_icon(bytes: &'static [u8]) -> Option<egui::IconData> {
 
 /// What a window says when its unsaved changes cannot be kept against its
 /// stopping.
+/// What makes the copy of a document to keep, from its parts as they are now.
+fn copy_of(document: &Document) -> impl FnOnce() -> Result<Vec<u8>, String> + Send + use<> {
+    let snapshot = document.snapshot();
+    move || snapshot.write_verified().map_err(|error| error.to_string())
+}
+
 fn not_kept(reason: &str) -> String {
     fill(
         t("Unsaved changes cannot be kept in case the window stops: {reason}"),

@@ -54,6 +54,46 @@ impl Snapshot {
             meta: self.meta,
         }
     }
+
+    /// Write the parts and prove the bytes read back as they were, as
+    /// [`Document::write_verified`] does.
+    ///
+    /// # Errors
+    ///
+    /// As [`Document::write_verified`].
+    pub fn write_verified(mut self) -> Result<Vec<u8>, Error> {
+        write_verified(&mut self.package, &self.content, self.styles_part.as_ref())
+    }
+}
+
+fn write(
+    package: &mut Package,
+    content: &Element,
+    styles: Option<&Element>,
+) -> Result<Vec<u8>, Error> {
+    package.set_part("content.xml", crate::xml::serialize(content));
+    if let Some(styles) = styles {
+        package.set_part("styles.xml", crate::xml::serialize(styles));
+    }
+    package.write()
+}
+
+fn write_verified(
+    package: &mut Package,
+    content: &Element,
+    styles: Option<&Element>,
+) -> Result<Vec<u8>, Error> {
+    let bytes = write(package, content, styles)?;
+    let written = Package::read(&bytes)?;
+    if written.xml("content.xml")? != *content {
+        return Err(Error::Unfaithful("content.xml"));
+    }
+    if let Some(styles) = styles
+        && written.optional_xml("styles.xml")?.as_ref() != Some(styles)
+    {
+        return Err(Error::Unfaithful("styles.xml"));
+    }
+    Ok(bytes)
 }
 
 /// A document read from a package: everything the three formats share.
@@ -171,13 +211,7 @@ impl Document {
     ///
     /// The package could not be assembled.
     pub fn write(&mut self) -> Result<Vec<u8>, Error> {
-        let content = crate::xml::serialize(&self.content);
-        self.package.set_part("content.xml", content);
-        if let Some(styles) = &self.styles_part {
-            let bytes = crate::xml::serialize(styles);
-            self.package.set_part("styles.xml", bytes);
-        }
-        self.package.write()
+        write(&mut self.package, &self.content, self.styles_part.as_ref())
     }
 
     /// Write the document and prove the bytes read back as the tree they were
@@ -194,16 +228,6 @@ impl Document {
     /// The package could not be assembled, or a part came back different, in
     /// which case nothing should be written.
     pub fn write_verified(&mut self) -> Result<Vec<u8>, Error> {
-        let bytes = self.write()?;
-        let written = Package::read(&bytes)?;
-        if written.xml("content.xml")? != self.content {
-            return Err(Error::Unfaithful("content.xml"));
-        }
-        if let Some(styles) = &self.styles_part
-            && written.optional_xml("styles.xml")?.as_ref() != Some(styles)
-        {
-            return Err(Error::Unfaithful("styles.xml"));
-        }
-        Ok(bytes)
+        write_verified(&mut self.package, &self.content, self.styles_part.as_ref())
     }
 }

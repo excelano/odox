@@ -39,15 +39,18 @@ impl Files {
     }
 }
 
+/// What makes the bytes to keep, or says why it could not.
+type Make = Box<dyn FnOnce() -> Result<Vec<u8>, String> + Send>;
+
 /// What the worker is asked to do.
 enum Job {
-    Save(Vec<u8>, Option<PathBuf>),
+    Save(Make, Option<PathBuf>),
     Clear,
     Done(Sender<()>),
 }
 
 /// This window's recovery files, which it holds a lock on for as long as it
-/// runs; the bytes are written by a thread of their own.
+/// runs; the bytes are made and written by a thread of their own.
 pub struct Recovery {
     _lock: File,
     files: std::sync::Arc<Files>,
@@ -91,11 +94,15 @@ impl Recovery {
         let worker = std::thread::spawn(move || {
             for job in received {
                 match job {
-                    Job::Save(bytes, original) => {
-                        if let Err(error) = write(&written, &bytes, original.as_deref())
+                    Job::Save(make, original) => {
+                        let kept = make().and_then(|bytes| {
+                            write(&written, &bytes, original.as_deref())
+                                .map_err(|error| error.to_string())
+                        });
+                        if let Err(error) = kept
                             && let Ok(mut failed) = failing.lock()
                         {
-                            *failed = Some(error.to_string());
+                            *failed = Some(error);
                         }
                     }
                     Job::Clear => written.clear(),
@@ -114,10 +121,14 @@ impl Recovery {
         })
     }
 
-    /// Keep the document's bytes, and the file they were read from, which
-    /// the worker writes while the window goes on.
-    pub fn save(&self, bytes: Vec<u8>, original: Option<&Path>) {
-        self.send(Job::Save(bytes, original.map(Path::to_path_buf)));
+    /// Keep the document's bytes, and the file they were read from. The
+    /// worker makes the bytes and writes them while the window goes on.
+    pub fn save(
+        &self,
+        make: impl FnOnce() -> Result<Vec<u8>, String> + Send + 'static,
+        original: Option<&Path>,
+    ) {
+        self.send(Job::Save(Box::new(make), original.map(Path::to_path_buf)));
     }
 
     /// Why the last copy could not be kept, said once.
@@ -358,7 +369,7 @@ mod tests {
         let directory = scratch("orphan");
         let recovery = Recovery::start_in(&directory, "xodt").expect("started");
         recovery.save(
-            b"kept".to_vec(),
+            || Ok(b"kept".to_vec()),
             Some(Path::new("/home/someone/letter.odt")),
         );
         recovery.settle();
@@ -374,7 +385,7 @@ mod tests {
     fn held_file_not_offered() {
         let directory = scratch("held");
         let recovery = Recovery::start_in(&directory, "xodt").expect("started");
-        recovery.save(b"kept".to_vec(), None);
+        recovery.save(|| Ok(b"kept".to_vec()), None);
         recovery.settle();
         assert!(orphans_in(&directory, "xodt").is_empty());
         recovery.finish();
@@ -385,7 +396,7 @@ mod tests {
     fn finish_removes_file() {
         let directory = scratch("finish");
         let recovery = Recovery::start_in(&directory, "xodt").expect("started");
-        recovery.save(b"kept".to_vec(), None);
+        recovery.save(|| Ok(b"kept".to_vec()), None);
         recovery.finish();
         let left = std::fs::read_dir(&directory).expect("listed").count();
         assert_eq!(left, 0);
@@ -401,7 +412,7 @@ mod tests {
             .expect("after 1970")
             .as_secs();
         recovery.save(
-            b"kept".to_vec(),
+            || Ok(b"kept".to_vec()),
             Some(Path::new("/home/someone/letter.odt")),
         );
         recovery.settle();
@@ -420,7 +431,7 @@ mod tests {
     fn an_orphan_offered_is_held_from_other_windows() {
         let directory = scratch("offered");
         let recovery = Recovery::start_in(&directory, "xodt").expect("started");
-        recovery.save(b"kept".to_vec(), None);
+        recovery.save(|| Ok(b"kept".to_vec()), None);
         recovery.settle();
         drop(recovery);
         let offered = orphans_in(&directory, "xodt");
@@ -435,7 +446,7 @@ mod tests {
     fn leave_keeps_the_copy() {
         let directory = scratch("leave");
         let recovery = Recovery::start_in(&directory, "xodt").expect("started");
-        recovery.save(b"kept".to_vec(), None);
+        recovery.save(|| Ok(b"kept".to_vec()), None);
         recovery.leave();
         let found = orphans_in(&directory, "xodt");
         assert_eq!(found.len(), 1);
@@ -460,7 +471,7 @@ mod tests {
         let directory = scratch("lossless");
         let original = Path::new(std::ffi::OsStr::from_bytes(b"/home/someone/a\nb\xff.odt"));
         let recovery = Recovery::start_in(&directory, "xodt").expect("started");
-        recovery.save(b"kept".to_vec(), Some(original));
+        recovery.save(|| Ok(b"kept".to_vec()), Some(original));
         recovery.settle();
         drop(recovery);
         let found = orphans_in(&directory, "xodt");
@@ -474,10 +485,13 @@ mod tests {
         let recovery = Recovery::start_in(&directory, "xodt").expect("started");
         std::fs::create_dir_all(super::part_of(&recovery.files.bytes)).expect("in the way");
         assert_eq!(recovery.failure(), None);
-        recovery.save(b"kept".to_vec(), None);
+        recovery.save(|| Ok(b"kept".to_vec()), None);
         recovery.settle();
         assert!(recovery.failure().is_some());
         assert_eq!(recovery.failure(), None, "said once");
+        recovery.save(|| Err("not made".to_owned()), None);
+        recovery.settle();
+        assert_eq!(recovery.failure().as_deref(), Some("not made"));
         recovery.finish();
         let _ = std::fs::remove_dir_all(&directory);
     }
