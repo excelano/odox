@@ -15,22 +15,22 @@
 # Author: David M. Anderson
 # Built with AI assistance (Claude, Anthropic)
 
-version = "0.21.0"
+version = "0.22.0"
 
 [products.xodt.locales.en-us]
-whats-new = "A document with a character that no installed font has now prints, with a box in the character's place. A long table with an empty cell or a link in its header row exports to PDF, and captions and code are tagged as such in the PDF."
+whats-new = "Hebrew and Arabic text can be edited, and Japanese, Chinese and other composed text shows at the caret as it is typed. Arabic, Hebrew, Chinese, Japanese and Korean text is spell checked in its own language. Comments, notes, tracked changes and column widths in a header or footer can be edited. A link keeps working when its address has spaces. Typing, scrolling and the word count are faster in long documents. A character that no installed font has prints as a box. A long table with an empty cell or a link in its header row exports to PDF, and captions and code are tagged as such in the PDF."
 
 [products.xodt.locales.de-de]
-whats-new = "Ein Dokument mit einem Zeichen, das in keiner installierten Schriftart vorkommt, wird jetzt gedruckt, mit einem Kästchen an der Stelle des Zeichens. Eine lange Tabelle mit einer leeren Zelle oder einem Link in der Kopfzeile lässt sich als PDF exportieren, und Beschriftungen und Code sind im PDF als solche ausgezeichnet."
+whats-new = "Hebräischer und arabischer Text lässt sich bearbeiten, und Japanisch, Chinesisch und andere zusammengesetzte Eingaben erscheinen beim Tippen an der Schreibmarke. Arabischer, hebräischer, chinesischer, japanischer und koreanischer Text wird in seiner eigenen Sprache geprüft. Kommentare, Notizen, verfolgte Änderungen und Spaltenbreiten in Kopf- und Fußzeilen lassen sich bearbeiten. Ein Link funktioniert auch, wenn seine Adresse Leerzeichen enthält. Tippen, Blättern und die Wortzählung sind in langen Dokumenten schneller. Ein Zeichen, das in keiner installierten Schriftart vorkommt, wird als Kästchen gedruckt. Eine lange Tabelle mit einer leeren Zelle oder einem Link in der Kopfzeile lässt sich als PDF exportieren, und Beschriftungen und Code sind im PDF als solche ausgezeichnet."
 
 [products.xods.locales.en-us]
-whats-new = "A document with a character that no installed font has now prints, with a box in the character's place."
+whats-new = "Hebrew, Arabic and Japanese are typed into cells as they read. A sheet with formula conditional formats on many cells opens and scrolls faster. A drawing that starts in the frozen rows or columns is drawn past the frozen edge, and a drawing taller than a page continues on the next page of an exported PDF. A character that no installed font has prints as a box."
 
 [products.xods.locales.de-de]
-whats-new = "Ein Dokument mit einem Zeichen, das in keiner installierten Schriftart vorkommt, wird jetzt gedruckt, mit einem Kästchen an der Stelle des Zeichens."
+whats-new = "Hebräisch, Arabisch und Japanisch erscheinen beim Tippen in Zellen so, wie sie gelesen werden. Eine Tabelle mit bedingten Formatierungen per Formel in vielen Zellen öffnet und blättert schneller. Eine Zeichnung, die in den fixierten Zeilen oder Spalten beginnt, wird über deren Rand hinaus gezeichnet, und eine Zeichnung, die höher als eine Seite ist, geht im exportierten PDF auf der nächsten Seite weiter. Ein Zeichen, das in keiner installierten Schriftart vorkommt, wird als Kästchen gedruckt."
 
 [products.xodp.locales.en-us]
-whats-new = "A document with a character that no installed font has now prints, with a box in the character's place."
+whats-new = "Hebrew and Arabic text can be edited, and Japanese, Chinese and other composed text shows at the caret as it is typed. Arabic, Hebrew, Chinese, Japanese and Korean text is spell checked in its own language. A paragraph hidden until its click stays hidden on a slide with a table. A character that no installed font has prints as a box."
 
 [products.xodp.locales.de-de]
-whats-new = "Ein Dokument mit einem Zeichen, das in keiner installierten Schriftart vorkommt, wird jetzt gedruckt, mit einem Kästchen an der Stelle des Zeichens."
+whats-new = "Hebräischer und arabischer Text lässt sich bearbeiten, und Japanisch, Chinesisch und andere zusammengesetzte Eingaben erscheinen beim Tippen an der Schreibmarke. Arabischer, hebräischer, chinesischer, japanischer und koreanischer Text wird in seiner eigenen Sprache geprüft. Ein Absatz, der bis zu seinem Klick verborgen ist, bleibt auch auf einer Folie mit Tabelle verborgen. Ein Zeichen, das in keiner installierten Schriftart vorkommt, wird als Kästchen gedruckt."
