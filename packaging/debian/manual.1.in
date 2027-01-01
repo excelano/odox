@@ -4,6 +4,9 @@
 .SH SYNOPSIS
 .B @APP@
 .RI [ FILE ]
+.br
+.B @APP@
+.BR \-\-new " | " \-\-help " | " \-\-version
 .SH DESCRIPTION
 @DESCRIPTION@
 .PP
@@ -21,8 +24,17 @@ the document in the window, and a difference refuses the save. A document can
 also be exported as PDF/UA or printed, and spelling is checked in edit mode
 against the system's Hunspell dictionaries.
 .SH OPTIONS
-There are none. A path given on the command line is opened at startup; a
-document may also be chosen with Ctrl+O.
+A path given on the command line is opened at startup; a document may also be
+chosen with Ctrl+O.
+.TP
+.B \-\-new
+Start a new document.
+.TP
+.B \-h ", " \-\-help
+Print a summary and open no window.
+.TP
+.B \-V ", " \-\-version
+Print the version and open no window.
 .SH KEYS
 .TP
 .B Ctrl+O

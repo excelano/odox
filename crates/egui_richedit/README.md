@@ -43,6 +43,11 @@ document order, whether or not it is on screen:
 The editor finds its way up and down through where each paragraph was drawn, so
 paragraphs scrolled off screen are reported too.
 
+A paragraph whose lines hold Hebrew or Arabic is laid out with its runs in the
+order they are drawn, which the application works out. `reorder` turns that
+galley back into the order the text is written, and `OffsetMap::in_order` takes
+what it learned, so that the caret, a click and the selection find their place.
+
 `examples/notes.rs` is a complete window over a list of strings:
 
     cargo run -p egui_richedit --example notes

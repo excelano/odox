@@ -23,6 +23,7 @@
 #![warn(missing_docs, clippy::pedantic)]
 #![allow(clippy::must_use_candidate)]
 
+mod arguments;
 pub mod clipboard;
 pub mod color_picker;
 pub mod comments;

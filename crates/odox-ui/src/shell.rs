@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use eframe::egui::{self, Key, KeyboardShortcut, Modifiers, Ui};
 use odox_core::Document;
 
+use crate::arguments::{self, Start};
 use crate::edit::{Caret, Editing};
 use crate::find::{Options, Replaced};
 use crate::find_bar::{FindBar, Replace, Step};
@@ -268,10 +269,6 @@ enum Pending {
     Quit,
 }
 
-/// The argument a window is started with to begin a new document, which is
-/// how File > New opens one beside a document already open.
-const NEW: &str = "--new";
-
 /// How far a zoom step moves, and the limits.
 const ZOOM_STEP: f32 = 1.1;
 const ZOOM_MIN: f32 = 0.4;
@@ -516,7 +513,7 @@ impl<V: View> Shell<V> {
     /// in a window of its own, which is another of this application.
     fn new_document(&mut self, ctx: &egui::Context) {
         if self.view.is_open() {
-            if let Err(e) = crate::instance::start(ctx, NEW) {
+            if let Err(e) = crate::instance::start(ctx, arguments::NEW) {
                 self.error = Some(fill(
                     t("A new window could not be opened: {reason}"),
                     &[("reason", &e.to_string())],
@@ -1398,7 +1395,8 @@ fn wgpu_options() -> eframe::egui_wgpu::WgpuConfiguration {
     eframe::egui_wgpu::WgpuConfiguration::default()
 }
 
-/// Open a window for a product, with the paths given on the command line.
+/// Open a window for a product, with the path given on the command line, or
+/// answer an option there and open none.
 ///
 /// # Errors
 ///
@@ -1408,9 +1406,13 @@ pub fn run<V: View + 'static>(
     product: Product,
     build: impl FnOnce(&egui::Context) -> V + 'static,
 ) -> eframe::Result {
+    let id = product.id;
+    let start = match arguments::read(id, product.format, std::env::args_os().skip(1)) {
+        Ok(start) => start,
+        Err(answer) => answer.give(id),
+    };
     crate::i18n::start();
 
-    let id = product.id;
     let viewport = egui::ViewportBuilder::default()
         // How a Wayland compositor finds the window's icon and its name: it
         // matches this against the basename of the `.desktop` entry.
@@ -1463,10 +1465,9 @@ pub fn run<V: View + 'static>(
     #[cfg(target_os = "macos")]
     crate::opened_document::watch();
 
-    let first = std::env::args_os().nth(1).map(PathBuf::from);
-    let asked_for_new = match &first {
-        Some(argument) => argument.as_os_str() == NEW,
-        None => crate::instance::asked_for(),
+    let asked_for_new = match &start {
+        Start::New => true,
+        Start::Document(document) => document.is_none() && crate::instance::asked_for(),
     };
     eframe::run_native(
         id,
@@ -1485,7 +1486,7 @@ pub fn run<V: View + 'static>(
             let mut shell = Shell::new(product, build(&cc.egui_ctx));
             if asked_for_new {
                 shell.new_document(&cc.egui_ctx);
-            } else if let Some(path) = first {
+            } else if let Start::Document(Some(path)) = start {
                 shell.open(&cc.egui_ctx, &path);
             }
             Ok(Box::new(shell))
