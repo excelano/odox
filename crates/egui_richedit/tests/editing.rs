@@ -10,7 +10,9 @@
 
 use egui::output::OutputCommand;
 use egui::text::LayoutJob;
-use egui::{Context, Event, Id, Key, Modifiers, Pos2, RawInput, Rect, Sense, TextFormat, vec2};
+use egui::{
+    Context, Event, Id, ImeEvent, Key, Modifiers, Pos2, RawInput, Rect, Sense, TextFormat, vec2,
+};
 use egui_richedit::{
     Edit, Fragment, Laid, Mark, Model, ParagraphJob, Position, Property, RichEdit, Selection, Value,
 };
@@ -204,6 +206,10 @@ struct Harness {
     model: Plain,
     /// The last tree handed to assistive technology, once it is switched on.
     access: Option<egui::accesskit::TreeUpdate>,
+    /// What each paragraph was drawn as in the last frame.
+    drawn: Vec<String>,
+    /// Where the last frame told the input method the caret is.
+    caret_at: Option<Pos2>,
 }
 
 impl Harness {
@@ -213,6 +219,8 @@ impl Harness {
             editor: RichEdit::new(Id::unique("editor")),
             model: Plain::new(paragraphs),
             access: None,
+            drawn: Vec::new(),
+            caret_at: None,
         };
         // One frame to lay the paragraphs out, which is what Up and Down move
         // through.
@@ -238,7 +246,10 @@ impl Harness {
             editor,
             model,
             access,
+            drawn,
+            caret_at,
         } = self;
+        drawn.clear();
         let mut output = ctx.run_ui(input, |ui| {
             editor.input(ui, model);
             for (index, text) in model.paragraphs.iter().enumerate() {
@@ -247,6 +258,10 @@ impl Harness {
                 if job.is_empty() {
                     job.atom(" ", 0, TextFormat::default());
                 }
+                if let Some((offset, text)) = editor.composing(&index) {
+                    job.compose(offset, text);
+                }
+                drawn.push(job.layout_job().text.clone());
                 let (job, map) = job.into_parts();
                 let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                 let (rect, response) =
@@ -262,6 +277,7 @@ impl Harness {
         // Nothing draws here, so the glyph atlas's updates go nowhere, and
         // egui asks that dropping them be said.
         output.textures_delta.clear();
+        *caret_at = output.platform_output.ime.map(|ime| ime.cursor_rect.min);
         if let Some(update) = output.platform_output.accesskit_update.take() {
             *access = Some(update);
         }
@@ -315,6 +331,110 @@ fn typing_goes_in_at_the_caret_and_a_run_of_it_is_one_step() {
     h.key(Key::ArrowLeft);
     h.typed("!");
     assert_eq!(h.model.steps, 2, "a move ends the run");
+}
+
+/// What an input method sends while it composes.
+fn preedit(text: &str, active: std::ops::Range<usize>) -> Event {
+    Event::Ime(ImeEvent::Preedit {
+        text: text.to_owned(),
+        active_range_chars: Some(active),
+    })
+}
+
+/// What it sends when it is done: its text taken back, and the result.
+fn commit(text: &str) -> Vec<Event> {
+    vec![
+        preedit("", 0..0),
+        Event::Ime(ImeEvent::Commit(text.to_owned())),
+    ]
+}
+
+#[test]
+fn composed_text_is_drawn_at_the_caret_and_joins_the_document_when_done() {
+    let mut h = Harness::new(&["ab"]);
+    h.caret(0, 1);
+    h.frame(Vec::new());
+    let before = h.caret_at.expect("the caret's place");
+    h.frame(vec![preedit("に", 1..1)]);
+    assert_eq!(h.drawn, ["aにb"]);
+    h.frame(vec![preedit("にほ", 2..2)]);
+    assert_eq!(h.drawn, ["aにほb"]);
+    assert_eq!(h.model.paragraphs, ["ab"], "not the document's yet");
+    assert_eq!(h.model.steps, 0);
+    assert!(
+        h.caret_at.expect("the caret's place").x > before.x,
+        "the caret is after what is composed"
+    );
+
+    h.frame(vec![preedit("日本", 0..2)]);
+    assert_eq!(h.caret_at, Some(before), "at the part being converted");
+    h.frame(commit("日本"));
+    assert_eq!(h.model.paragraphs, ["a日本b"]);
+    assert_eq!(h.drawn, ["a日本b"]);
+    assert_eq!(h.focus(), Position::new(0, 3));
+    assert_eq!(h.model.steps, 1);
+}
+
+#[test]
+fn composing_that_is_given_up_leaves_the_document_alone() {
+    let mut h = Harness::new(&[""]);
+    h.caret(0, 0);
+    h.frame(vec![preedit("n", 1..1)]);
+    assert_eq!(h.drawn, ["n "]);
+    h.frame(vec![preedit("", 0..0)]);
+    assert_eq!(h.drawn, [" "]);
+    assert_eq!(h.model.paragraphs, [""]);
+    assert_eq!(h.model.steps, 0);
+}
+
+#[test]
+fn composing_replaces_what_is_selected() {
+    let mut h = Harness::new(&["abcd"]);
+    h.editor.select(Selection {
+        anchor: Position::new(0, 1),
+        focus: Position::new(0, 3),
+    });
+    h.frame(vec![preedit("に", 1..1)]);
+    assert_eq!(h.drawn, ["aにd"]);
+    h.frame(commit("二"));
+    assert_eq!(h.model.paragraphs, ["a二d"]);
+    assert_eq!(h.model.steps, 1, "one undo brings the selection back");
+}
+
+/// An input method sends an empty text whenever its window is asked where the
+/// caret is, composing or not.
+#[test]
+fn an_empty_composition_leaves_the_selection_alone() {
+    let mut h = Harness::new(&["abcd"]);
+    h.editor.select(Selection {
+        anchor: Position::new(0, 1),
+        focus: Position::new(0, 3),
+    });
+    h.frame(vec![preedit("", 0..0)]);
+    assert_eq!(h.model.paragraphs, ["abcd"]);
+}
+
+#[test]
+fn a_result_that_arrives_after_the_caret_moved_goes_where_it_was_composed() {
+    let mut h = Harness::new(&["abcd"]);
+    h.caret(0, 1);
+    h.frame(vec![preedit("に", 1..1)]);
+    h.caret(0, 3);
+    h.frame(commit("に"));
+    assert_eq!(h.model.paragraphs, ["aにbcd"]);
+    assert_eq!(h.focus(), Position::new(0, 4), "still between c and d");
+}
+
+#[test]
+fn composed_text_is_kept_when_the_keyboard_goes_elsewhere() {
+    let mut h = Harness::new(&["ab"]);
+    h.caret(0, 1);
+    h.frame(vec![preedit("に", 1..1)]);
+    h.ctx.memory_mut(|memory| memory.stop_text_input());
+    h.frame(Vec::new());
+    assert_eq!(h.model.paragraphs, ["aにb"]);
+    h.frame(Vec::new());
+    assert_eq!(h.model.paragraphs, ["aにb"], "once");
 }
 
 #[test]

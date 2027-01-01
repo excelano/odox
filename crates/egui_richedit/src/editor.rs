@@ -96,9 +96,21 @@ pub struct RichEdit<P> {
     /// Where a copy goes beside egui's text, and a paste from elsewhere is
     /// looked for in HTML.
     clipboard: Option<&'static dyn Clipboard>,
+    /// What an input method is composing.
+    composing: Option<Composing<P>>,
     /// Keys that came after a click in the frame the click came in, kept for
     /// the next frame, when the caret is where the click put it.
     deferred: Vec<Event>,
+}
+
+/// Text an input method has not finished with, drawn at a place in the
+/// document and no part of it.
+struct Composing<P> {
+    at: Position<P>,
+    text: String,
+    /// The characters of it being converted, or where its caret stands. `None`
+    /// where the input method shows no caret.
+    active: Option<Range<usize>>,
 }
 
 /// Marks given or taken off and values given with a caret and nothing
@@ -169,6 +181,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             pending: None,
             clip: None,
             clipboard: None,
+            composing: None,
             deferred: Vec::new(),
         }
     }
@@ -188,6 +201,16 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
     /// Whether the editor has the keyboard, which is when its keys are its own.
     pub fn has_focus(&self, ctx: &egui::Context) -> bool {
         ctx.memory(|memory| memory.has_focus(self.id))
+    }
+
+    /// What an input method is composing in a paragraph, and the offset it is
+    /// composed at, for [`crate::ParagraphJob::compose`] to draw. It joins the
+    /// document when the input method is done with it.
+    pub fn composing(&self, paragraph: &P) -> Option<(usize, &str)> {
+        self.composing
+            .as_ref()
+            .filter(|composing| composing.at.paragraph == *paragraph)
+            .map(|composing| (composing.at.offset, composing.text.as_str()))
     }
 
     /// Put the caret or the selection somewhere. The next frame scrolls it
@@ -365,7 +388,9 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         let mut events = std::mem::take(&mut self.deferred);
         if !ui.memory(|memory| memory.has_focus(self.id)) {
             self.dragging = false;
-            return false;
+            // The input method lets go with the keyboard, and what it had
+            // would reach whoever has the keyboard now.
+            return self.finish_composing(model);
         }
         ui.memory_mut(|memory| memory.set_focus_lock_filter(self.id, FILTER));
         if self.dragging {
@@ -390,7 +415,85 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             }
             changed |= edited;
         }
+        // The caret went elsewhere, as a click puts it, and the input method is
+        // to finish where it was.
+        if let (Some(composing), Some(selection)) = (&self.composing, &self.selection)
+            && composing.at != selection.focus
+        {
+            ui.memory_mut(egui::Memory::interrupt_ime);
+        }
+        // An input method takes its text back before it hands over the result,
+        // both in one frame.
+        if self.composing.as_ref().is_some_and(|c| c.text.is_empty()) {
+            self.composing = None;
+        }
         changed
+    }
+
+    /// An input method's text as it stands, in place of what it composed
+    /// before. What is selected goes, as it does when something is typed.
+    fn compose<M: Model<Paragraph = P>>(
+        &mut self,
+        model: &mut M,
+        text: &str,
+        active: Option<&Range<usize>>,
+    ) -> (bool, bool) {
+        if let Some(composing) = &mut self.composing {
+            let changed = composing.text != text || composing.active.as_ref() != active;
+            text.clone_into(&mut composing.text);
+            composing.active = active.cloned();
+            return (changed, false);
+        }
+        if text.is_empty() {
+            return (false, false);
+        }
+        let deleted = self.delete_selection(model, Group::Typing);
+        let Some(selection) = &self.selection else {
+            return (false, deleted);
+        };
+        self.composing = Some(Composing {
+            at: selection.focus.clone(),
+            text: text.to_owned(),
+            active: active.cloned(),
+        });
+        (true, deleted)
+    }
+
+    /// Type an input method's result where it was composed. A click moves the
+    /// caret before the result arrives, and the caret stays where that put it.
+    fn commit<M: Model<Paragraph = P>>(&mut self, model: &mut M, text: &str) -> bool {
+        let Some(at) = self.composing.take().map(|composing| composing.at) else {
+            return self.type_text(model, text);
+        };
+        let moved = self
+            .selection
+            .clone()
+            .filter(|selection| !selection.is_caret() || selection.focus != at);
+        let Some(mut selection) = moved else {
+            return self.type_text(model, text);
+        };
+        self.selection = Some(Selection::caret(at.clone()));
+        self.group = None;
+        let typed = self.type_text(model, text);
+        self.group = None;
+        if typed {
+            for position in [&mut selection.anchor, &mut selection.focus] {
+                if position.paragraph == at.paragraph && position.offset > at.offset {
+                    position.offset += text.chars().count();
+                }
+            }
+        }
+        self.selection = Some(selection);
+        typed
+    }
+
+    /// Keep what was composed so far as it stands.
+    fn finish_composing<M: Model<Paragraph = P>>(&mut self, model: &mut M) -> bool {
+        let Some(composing) = &self.composing else {
+            return false;
+        };
+        let text = composing.text.clone();
+        !text.is_empty() && self.commit(model, &text)
     }
 
     /// Paint a paragraph with the selection and the caret over it, and take
@@ -460,19 +563,33 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         }
         ui.painter()
             .galley(origin, galley.clone(), ui.visuals().text_color());
+        self.underline_composed(ui, paragraph, (&galley, &map, origin));
         self.expose(ui, response, paragraph, &galley, &map, origin, focused);
 
         if focused
             && let Some(selection) = &self.selection
             && selection.focus.paragraph == *paragraph
         {
+            let composing = self
+                .composing
+                .as_ref()
+                .filter(|composing| composing.at == selection.focus && selection.is_caret());
+            let composed = composing.and_then(|composing| Some((composing, map.composed()?)));
+            let active = composed
+                .as_ref()
+                .and_then(|(composing, _)| composing.active.clone());
+            let into = active.as_ref().map_or(0, |active| active.start);
             let cursor = CCursor {
-                index: CharIndex(map.to_galley(selection.focus.offset)),
+                index: CharIndex(map.to_galley(selection.focus.offset) + into),
                 prefer_next_row: self.next_row,
             };
             let caret = map.caret(&galley, cursor).translate(origin.to_vec2());
-            let since = ui.input(|input| input.time) - self.last_interaction;
-            paint_text_cursor(ui, ui.painter(), caret, since);
+            // An input method shows a caret in what it composes only where it
+            // gives a place for one, and not while it converts a part of it.
+            if composed.is_none() || active.is_some_and(|active| active.is_empty()) {
+                let since = ui.input(|input| input.time) - self.last_interaction;
+                paint_text_cursor(ui, ui.painter(), caret, since);
+            }
             if self.owed == Owed::Reveal {
                 self.owed = Owed::Nothing;
                 ui.scroll_to_rect(caret.expand(4.0), None);
@@ -502,6 +619,41 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
                 index,
             },
         );
+    }
+
+    /// Underline what an input method is composing in the paragraph, the part
+    /// it is converting more strongly.
+    fn underline_composed(
+        &self,
+        ui: &Ui,
+        paragraph: &P,
+        (galley, map, origin): (&Galley, &OffsetMap, Pos2),
+    ) {
+        let (Some(composing), Some(composed)) = (&self.composing, map.composed()) else {
+            return;
+        };
+        if composing.at.paragraph != *paragraph {
+            return;
+        }
+        let style = &ui.visuals().ime_composition;
+        let active = composing.active.clone().unwrap_or(0..0);
+        let (start, end) = (
+            composed.start + active.start,
+            (composed.start + active.end).min(composed.end),
+        );
+        for (range, stroke) in [
+            (composed.start..start, style.inactive_underline_stroke),
+            (start..end, style.active_underline_stroke),
+            (end..composed.end, style.inactive_underline_stroke),
+        ] {
+            if range.is_empty() {
+                continue;
+            }
+            for rect in map.spans(galley, range) {
+                let rect = rect.translate(origin.to_vec2());
+                ui.painter().hline(rect.x_range(), rect.bottom(), stroke);
+            }
+        }
     }
 
     /// Tell assistive technology what the paragraph says and where the caret
@@ -574,6 +726,12 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
     /// Drop a selection whose paragraph is gone, and pull one past the end of
     /// its paragraph back to it, as an undo can leave either.
     fn settle<M: Model<Paragraph = P>>(&mut self, model: &M) {
+        if let Some(composing) = &mut self.composing {
+            match len(model, &composing.at.paragraph) {
+                Some(len) => composing.at.offset = composing.at.offset.min(len),
+                None => self.composing = None,
+            }
+        }
         let Some(selection) = &mut self.selection else {
             return;
         };
@@ -598,10 +756,31 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         event: &Event,
     ) -> (bool, bool) {
         match event {
-            Event::Text(text) | Event::Ime(ImeEvent::Commit(text))
-                if !text.is_empty() && text != "\n" && text != "\r" =>
-            {
+            Event::Text(text) if !text.is_empty() && text != "\n" && text != "\r" => {
                 (false, self.type_text(model, text))
+            }
+            Event::Ime(ImeEvent::Commit(text)) => {
+                if text.is_empty() || text == "\n" || text == "\r" {
+                    return self.compose(model, "", None);
+                }
+                (false, self.commit(model, text))
+            }
+            Event::Ime(ImeEvent::Preedit {
+                text,
+                active_range_chars,
+            }) => {
+                // The caret winit reports there is wrong for some input
+                // methods, which egui keeps this setting for.
+                let legacy = ui.visuals().ime_composition.legacy_visuals;
+                let end = text.chars().count();
+                let active = if legacy {
+                    Some(end..end)
+                } else {
+                    active_range_chars
+                        .as_ref()
+                        .map(|range| range.start.min(end)..range.end.min(end))
+                };
+                self.compose(model, text, active.as_ref())
             }
             Event::Paste(text) => (false, self.paste(model, text)),
             Event::Copy => {

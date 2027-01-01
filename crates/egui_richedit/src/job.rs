@@ -120,6 +120,78 @@ impl ParagraphJob {
         self.map.push(1, 1, true);
     }
 
+    /// Show text an input method is composing at one of the model's offsets,
+    /// as [`crate::RichEdit::composing`] gives it, in the format of the text
+    /// before it. The model does not count it. Call this once the paragraph's
+    /// own text is all appended, and before anything is measured. Answers the
+    /// drawn character it starts at.
+    pub fn compose(&mut self, offset: usize, text: &str) -> usize {
+        let len = text.chars().count();
+        let at = self.map.to_galley(offset);
+        if len == 0 || self.job.sections.is_empty() {
+            return at;
+        }
+        let byte = self
+            .job
+            .text
+            .char_indices()
+            .nth(at)
+            .map_or(self.job.text.len(), |(byte, _)| byte);
+
+        // The first section that reaches past the place. A tab's room is an
+        // empty section, which stays with the space before it.
+        let index = self
+            .job
+            .sections
+            .iter()
+            .position(|section| section.byte_range.end.0 > byte)
+            .unwrap_or(self.job.sections.len());
+        let split = self
+            .job
+            .sections
+            .get(index)
+            .is_some_and(|section| section.byte_range.start.0 < byte);
+        let from = if split {
+            index
+        } else {
+            index.saturating_sub(1)
+        };
+        let (format, rise) = (self.job.sections[from].format.clone(), self.rises[from]);
+
+        self.job.text.insert_str(byte, text);
+        for section in &mut self.job.sections[index..] {
+            section.byte_range.start.0 += text.len();
+            section.byte_range.end.0 += text.len();
+        }
+        let mut added = vec![LayoutSection {
+            leading_space: 0.0,
+            byte_range: ByteIndex(byte)..ByteIndex(byte + text.len()),
+            format,
+        }];
+        if split {
+            let whole = &mut self.job.sections[index];
+            let mut before = whole.clone();
+            before.byte_range = ByteIndex(whole.byte_range.start.0 - text.len())..ByteIndex(byte);
+            whole.byte_range.start = ByteIndex(byte + text.len());
+            whole.leading_space = 0.0;
+            added.insert(0, before);
+        }
+        let more = added.len();
+        self.rises
+            .splice(index..index, std::iter::repeat_n(rise, more));
+        self.job.sections.splice(index..index, added);
+        for (section, drawn) in &mut self.tabs {
+            if *section >= index {
+                *section += more;
+            }
+            if *drawn >= at {
+                *drawn += len;
+            }
+        }
+        self.map.compose(at, len);
+        at
+    }
+
     /// How many tabs the paragraph holds.
     pub fn tab_count(&self) -> usize {
         self.tabs.len()
@@ -178,6 +250,8 @@ impl ParagraphJob {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OffsetMap {
     pieces: Vec<Piece>,
+    /// The drawn characters an input method is composing.
+    composed: Option<Range<usize>>,
     pub(crate) order: Option<Order>,
 }
 
@@ -212,6 +286,57 @@ impl OffsetMap {
             model: model..model + model_len,
             atom,
         });
+    }
+
+    /// Make room at a drawn character for text the model does not hold.
+    fn compose(&mut self, at: usize, len: usize) {
+        let mut pieces = Vec::with_capacity(self.pieces.len() + 2);
+        let mut placed = false;
+        for piece in self.pieces.drain(..) {
+            if placed || piece.shown.end <= at && piece.shown.start < at {
+                let by = if placed { len } else { 0 };
+                pieces.push(Piece {
+                    shown: piece.shown.start + by..piece.shown.end + by,
+                    ..piece
+                });
+                continue;
+            }
+            placed = true;
+            let model = piece.model.start + (at - piece.shown.start);
+            if piece.shown.start < at {
+                pieces.push(Piece {
+                    shown: piece.shown.start..at,
+                    model: piece.model.start..model,
+                    atom: false,
+                });
+            }
+            pieces.push(Piece {
+                shown: at..at + len,
+                model: model..model,
+                atom: true,
+            });
+            pieces.push(Piece {
+                shown: at + len..piece.shown.end + len,
+                model: model..piece.model.end,
+                atom: piece.atom,
+            });
+        }
+        if !placed {
+            let model = pieces.last().map_or(0, |last| last.model.end);
+            pieces.push(Piece {
+                shown: at..at + len,
+                model: model..model,
+                atom: true,
+            });
+        }
+        self.pieces = pieces;
+        self.composed = Some(at..at + len);
+    }
+
+    /// The drawn characters an input method is composing, from
+    /// [`ParagraphJob::compose`].
+    pub fn composed(&self) -> Option<Range<usize>> {
+        self.composed.clone()
     }
 
     /// The drawn characters that stand for no characters of the model's
@@ -335,6 +460,73 @@ mod tests {
         assert_eq!(map.to_galley(0), 0);
         assert_eq!(map.to_model(0), 0);
         assert_eq!(map.to_model(1), 0);
+    }
+
+    /// "ab", a tab, "cd" in two formats, with text composed at each offset:
+    /// what is drawn, and that the model's offsets still land either side.
+    #[test]
+    fn composed_text_is_drawn_and_not_counted() {
+        for offset in 0..=5 {
+            let big = TextFormat {
+                font_id: egui::FontId::proportional(30.0),
+                ..TextFormat::default()
+            };
+            let mut job = ParagraphJob::default();
+            job.text("ab", TextFormat::default());
+            job.tab(TextFormat::default());
+            job.set_rise(4.0);
+            job.text("cd", big.clone());
+            job.compose(offset, "にほ");
+
+            let drawn: String = "ab cd"
+                .chars()
+                .take(offset)
+                .chain("にほ".chars())
+                .chain("ab cd".chars().skip(offset))
+                .collect();
+            assert_eq!(job.layout_job().text, drawn);
+            assert_eq!(job.rises().len(), job.layout_job().sections.len());
+            let mut end = 0;
+            for section in &job.layout_job().sections {
+                assert_eq!(section.byte_range.start.0, end, "offset {offset}");
+                end = section.byte_range.end.0;
+            }
+            assert_eq!(end, drawn.len());
+            let tab = job.tab_char(0).expect("the tab");
+            assert_eq!(drawn.chars().nth(tab), Some(' '), "offset {offset}");
+
+            let format = job
+                .layout_job()
+                .sections
+                .iter()
+                .zip(job.rises())
+                .find(|(s, _)| &drawn[s.byte_range.start.0..s.byte_range.end.0] == "にほ")
+                .expect("a section of its own");
+            let after_big = offset > 3;
+            assert_eq!(format.0.format == big, after_big, "offset {offset}");
+            assert_eq!(*format.1 > 0.0, after_big, "offset {offset}");
+
+            let (_, map) = job.into_parts();
+            assert_eq!(map.composed(), Some(offset..offset + 2));
+            assert_eq!(map.model_len(), 5);
+            for at in 0..=5 {
+                let after = if at > offset { 2 } else { 0 };
+                assert_eq!(map.to_galley(at), at + after, "{at} of {offset}");
+                assert_eq!(map.to_model(at + after), at, "{at} of {offset}");
+            }
+        }
+    }
+
+    #[test]
+    fn text_is_composed_in_an_empty_paragraph() {
+        let mut job = ParagraphJob::default();
+        job.atom(" ", 0, TextFormat::default());
+        job.compose(0, "に");
+        assert_eq!(job.layout_job().text, "に ");
+        let (_, map) = job.into_parts();
+        assert_eq!(map.composed(), Some(0..1));
+        assert_eq!(map.to_galley(0), 0);
+        assert_eq!(map.to_model(2), 0);
     }
 
     #[test]

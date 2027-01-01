@@ -901,7 +901,9 @@ cross from one paragraph into the next, Up, Down, Page Up and Page Down
 keeping to the column they began in, and Ctrl+Home, Ctrl+End and Ctrl+A reach
 the whole document. A selection made with Shift or a drag runs across paragraphs, and
 Ctrl+C, Ctrl+X and Ctrl+V go through the clipboard, a pasted line break
-beginning a paragraph. `egui_richedit` does the caret and the keys;
+beginning a paragraph. What an input method is composing is drawn underlined
+at the caret and is not in the document until it is accepted, so undo, the
+recovery copy and the word count do not see it. `egui_richedit` does the caret and the keys;
 `odox-ui`'s `FlowModel` names each paragraph by its path under the body, in
 the order the flow draws them through lists, table cells and text boxes, and
 turns each edit into an `odox-core` edit. A paragraph inside a frame

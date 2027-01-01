@@ -104,6 +104,9 @@ impl eframe::App for App {
                     if job.is_empty() {
                         job.atom(" ", 0, format);
                     }
+                    if let Some((offset, text)) = self.editor.composing(&index) {
+                        job.compose(offset, text);
+                    }
                     let (job, map) = job.into_parts();
                     let galley = ui.fonts_mut(|fonts| fonts.layout_job(job));
                     let (rect, response) = ui

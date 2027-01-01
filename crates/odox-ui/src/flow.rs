@@ -658,6 +658,10 @@ impl Flow<'_> {
         let base = format::text_format(&properties.text, DEFAULT_SIZE, zoom, self.palette);
 
         let (mut job, frames) = self.layout_job(element, &properties, &base, size, wrap);
+        let edited = !self.detached && self.page.is_some();
+        if edited {
+            self.compose(&mut job);
+        }
         let ground = self.palette;
         self.palette = palette;
         let leaders = place_tabs(ui, &mut job, &properties.paragraph, indent.max(0.0), zoom);
@@ -677,7 +681,6 @@ impl Flow<'_> {
                 None => (galley, map),
             };
         let height = galley.size().y;
-        let edited = !self.detached && self.page.is_some();
         // Click and drag, and not merely hover: the selection plugin begins a
         // selection only on a response whose sense includes drag, which is what
         // `Label` adds to its own when it is selectable, and the click half is
@@ -948,6 +951,26 @@ impl Flow<'_> {
             }
         }
         (job, frames)
+    }
+
+    /// Put what an input method is composing in the paragraph among its text.
+    fn compose(&self, job: &mut ParagraphJob) {
+        let Some((offset, text)) = self
+            .page
+            .as_deref()
+            .and_then(|page| page.composing(&self.path))
+            .filter(|(_, text)| !text.is_empty())
+        else {
+            return;
+        };
+        let before = job.drawn_len();
+        let at = job.compose(offset, text);
+        let added = job.drawn_len() - before;
+        for (start, _) in self.spoken.borrow_mut().iter_mut() {
+            if *start > 0 && *start >= at {
+                *start += added;
+            }
+        }
     }
 
     /// Append the text of a paragraph's children to a layout job.

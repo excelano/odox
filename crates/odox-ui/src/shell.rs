@@ -210,6 +210,8 @@ pub struct Shell<V: View> {
     find: FindBar,
     /// The title the window was last given.
     titled: String,
+    /// Where the last frame told an input method the caret is.
+    ime: Option<egui::output::IMEOutput>,
     /// Whether the window has been made to fill the screen for a slideshow.
     screen: Screen,
     /// What was asked for while the document had unsaved changes, waiting on
@@ -340,6 +342,7 @@ impl<V: View> Shell<V> {
             recent,
             find: FindBar::default(),
             titled,
+            ime: None,
             screen: Screen::Window,
             pending: None,
             closing: false,
@@ -805,9 +808,41 @@ impl<V: View> Shell<V> {
 }
 
 impl<V: View> eframe::App for Shell<V> {
+    /// Also run without [`Self::ui`], when the desktop has not asked for a
+    /// picture in a while. Nothing says then where the caret is, which would
+    /// tell an input method to give up what it is composing.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        ctx.output_mut(|output| output.ime = self.ime);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        crate::mnemonic::deliver(&ctx);
+        ctx.output_mut(|output| output.ime = None);
+        self.draw(ui, &ctx);
+        self.ime = ctx.output(|output| output.ime);
+    }
+
+    /// A window that ends with changes nobody was asked about, as a logout
+    /// or Quit from the macOS menu ends it, leaves them to be offered again.
+    fn on_exit(&mut self) {
+        let Some(recovery) = self.recovery.take() else {
+            return;
+        };
+        if self.unsaved() && !self.closing {
+            if let Some(document) = self.view.document_mut() {
+                recovery.save(copy_of(document), self.path.as_deref());
+            }
+            recovery.leave();
+        } else {
+            recovery.finish();
+        }
+    }
+}
+
+impl<V: View> Shell<V> {
+    /// One frame of the window.
+    fn draw(&mut self, ui: &mut Ui, ctx: &egui::Context) {
+        crate::mnemonic::deliver(ctx);
 
         // The window's own close button, which asks like Quit does. The close
         // is cancelled and asked for again when the person has answered.
@@ -837,12 +872,12 @@ impl<V: View> eframe::App for Shell<V> {
             .memory(egui::Memory::focused)
             .is_some_and(|id| id != crate::flow_model::page_editor_id());
         if !self.asking() && !presenting {
-            self.find_keys(&ctx);
+            self.find_keys(ctx);
         }
         if !self.asking() && !field_focused && !presenting {
-            self.keys(&ctx);
+            self.keys(ctx);
             if self.view.has_formatting_marks() {
-                crate::marks::keys(&ctx);
+                crate::marks::keys(ctx);
             }
         }
 
@@ -851,7 +886,7 @@ impl<V: View> eframe::App for Shell<V> {
         // document instead of reopening it on every frame after.
         #[cfg(target_os = "macos")]
         if let Some(path) = crate::opened_document::taken() {
-            self.request(&ctx, Pending::Open(path));
+            self.request(ctx, Pending::Open(path));
         }
 
         // Only when it changes: a viewport command asks for another frame.
@@ -862,7 +897,7 @@ impl<V: View> eframe::App for Shell<V> {
         }
 
         if !presenting {
-            self.chrome(ui, &ctx);
+            self.chrome(ui, ctx);
         }
 
         // **A document opened during this frame is not drawn until the next
@@ -906,25 +941,9 @@ impl<V: View> eframe::App for Shell<V> {
             }
         });
 
-        self.ask_about_changes(&ctx);
-        self.offer_orphan(&ctx);
-        self.keep_changes(&ctx);
-    }
-
-    /// A window that ends with changes nobody was asked about, as a logout
-    /// or Quit from the macOS menu ends it, leaves them to be offered again.
-    fn on_exit(&mut self) {
-        let Some(recovery) = self.recovery.take() else {
-            return;
-        };
-        if self.unsaved() && !self.closing {
-            if let Some(document) = self.view.document_mut() {
-                recovery.save(copy_of(document), self.path.as_deref());
-            }
-            recovery.leave();
-        } else {
-            recovery.finish();
-        }
+        self.ask_about_changes(ctx);
+        self.offer_orphan(ctx);
+        self.keep_changes(ctx);
     }
 }
 
@@ -1618,6 +1637,76 @@ mod tests {
             "{:?}",
             ctx.repaint_causes()
         );
+    }
+
+    /// A view with a text field that has the keyboard.
+    struct Typing;
+
+    impl View for Typing {
+        fn open(
+            &mut self,
+            _ctx: &egui::Context,
+            _bytes: &[u8],
+            _path: &std::path::Path,
+        ) -> Result<(), String> {
+            Ok(())
+        }
+        fn blank(&self, _language: &str) -> Vec<u8> {
+            Vec::new()
+        }
+        fn close(&mut self) {}
+        fn is_open(&self) -> bool {
+            true
+        }
+        fn title(&self) -> Option<String> {
+            None
+        }
+        fn document_mut(&mut self) -> Option<&mut odox_core::Document> {
+            None
+        }
+        fn central(
+            &mut self,
+            ui: &mut egui::Ui,
+            _zoom: &mut super::Zoom,
+            _editing: &mut crate::Editing,
+        ) {
+            let field = ui.text_edit_singleline(&mut String::new());
+            if !field.has_focus() {
+                field.request_focus();
+            }
+        }
+    }
+
+    /// eframe runs the logic alone when the desktop has not asked for a
+    /// picture in a while, and an input method that hears of no caret then
+    /// gives up what it is composing.
+    #[test]
+    fn a_pass_that_draws_nothing_keeps_the_input_method() {
+        let mut shell = Shell::new(
+            Product {
+                id: "odox-ime-test",
+                extension: "odt",
+                format: "OpenDocument Text",
+                icon: &[],
+            },
+            Typing,
+        );
+        let ctx = egui::Context::default();
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut drawn = None;
+        for _ in 0..3 {
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                eframe::App::logic(&mut shell, ui.ctx(), &mut frame);
+                eframe::App::ui(&mut shell, ui, &mut frame);
+            });
+            output.textures_delta.clear();
+            drawn = output.platform_output.ime;
+        }
+        assert!(drawn.is_some(), "the field has the keyboard");
+        let alone = ctx.run_logic(&egui::RawInput::default(), |ctx| {
+            eframe::App::logic(&mut shell, ctx, &mut frame);
+        });
+        assert_eq!(alone.platform_output.ime, drawn);
     }
 
     /// The document on disk is what was written, with the permissions it had,

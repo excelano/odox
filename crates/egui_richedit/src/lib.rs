@@ -16,7 +16,8 @@
 //!    events and applies them to the model, so the layout that follows already
 //!    shows what was typed.
 //! 2. Then, for every editable paragraph in document order, whether or not it
-//!    is on screen: build its [`ParagraphJob`], lay it out, allocate a
+//!    is on screen: build its [`ParagraphJob`], with what an input method is
+//!    composing in it ([`RichEdit::composing`]), lay it out, allocate a
 //!    response that senses clicks and drags, and hand all of it to
 //!    [`RichEdit::paragraph`], which paints it.
 //!

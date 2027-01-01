@@ -48,6 +48,11 @@ order they are drawn, which the application works out. `reorder` turns that
 galley back into the order the text is written, and `OffsetMap::in_order` takes
 what it learned, so that the caret, a click and the selection find their place.
 
+Text an input method is still composing, as Japanese or Chinese is typed, is
+drawn and is not in your model until it is accepted. `RichEdit::composing` says
+what it is in a paragraph and where, and `ParagraphJob::compose` puts it in the
+job, once the paragraph's own text is in.
+
 `examples/notes.rs` is a complete window over a list of strings:
 
     cargo run -p egui_richedit --example notes
