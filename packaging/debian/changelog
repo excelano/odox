@@ -1,3 +1,39 @@
+odox (0.22.0) unstable; urgency=low
+
+  * Hebrew, Arabic and Japanese are typed into spreadsheet cells as they read
+  * Clicking elsewhere while composing text on macOS keeps it where it was typed
+  * Japanese, Chinese and other composed text shows at the caret as it is typed
+  * Xodt, xods and xodp answer --help and --version on the command line
+  * Text that reads right to left can be edited
+  * Arabic, Hebrew, Chinese, Japanese and Korean text is spell checked in its
+    own language
+  * A window nobody is using no longer keeps the processor busy
+  * Comments, notes, tracked changes and column widths in a page's header or
+    footer can be edited
+  * The word count is right as soon as the text changes
+  * A paragraph hidden until its click stays hidden on a slide with a table
+  * A link keeps working when its address has spaces, and making or removing one
+    leaves the text around it alone
+  * A drawing taller than a page continues on the next page of an exported
+    spreadsheet PDF
+  * A drawing that starts in a spreadsheet's frozen rows or columns is drawn
+    past the frozen edge
+  * A document with many tracked changes scrolls more smoothly
+  * The word count keeps up with typing in a long document
+  * The spelling menu opens at once for a long German compound, its suggestions
+    following
+  * Keeping a recovery copy of a large document no longer holds up typing
+  * A text document whose page numbers are already right exports to PDF in one
+    pass
+  * A character no installed font has prints as a box where the document's font
+    has none
+  * A sheet with formula conditional formats on many cells opens and scrolls
+    faster
+  * Adding a comment or note to a document with many of them no longer slows
+    down with each one
+
+ -- David M. Anderson <david.anderson@excelano.com>  Thu, 31 Dec 2026 22:29:33 -0600
+
 odox (0.21.0) unstable; urgency=low
 
   * Tag captions and code in an exported PDF
