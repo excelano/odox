@@ -71,7 +71,7 @@ objc2 = { version = "0.6", default-features = false, features = ["std"] }
 # The notification that says when to install the handler, which is the one
 # moment of three that catches both a cold launch and a document dropped on a
 # window that is already open.
-objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSResponder", "NSRunningApplication", "NSWorkspace"] }
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "block2", "NSApplication", "NSResponder", "NSRunningApplication", "NSTextInputContext", "NSWorkspace"] }
 # The Apple Event manager and the descriptor an event arrives in, plus the
 # strings and URLs they speak in. `NSURL` is what does the percent-decoding, so
 # a document with a space in its name arrives with the space.

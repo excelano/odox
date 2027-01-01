@@ -414,15 +414,50 @@ fn an_empty_composition_leaves_the_selection_alone() {
     assert_eq!(h.model.paragraphs, ["abcd"]);
 }
 
+/// A click at the start of the first paragraph, a frame for each event.
+fn click_at_the_start(h: &mut Harness) {
+    let at = Pos2::new(1.0, 5.0);
+    let button = |pressed| Event::PointerButton {
+        pos: at,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Modifiers::NONE,
+    };
+    h.frame(vec![Event::PointerMoved(at)]);
+    h.frame(vec![button(true)]);
+    h.frame(vec![button(false)]);
+    h.frame(Vec::new());
+}
+
 #[test]
-fn a_result_that_arrives_after_the_caret_moved_goes_where_it_was_composed() {
-    let mut h = Harness::new(&["abcd"]);
-    h.caret(0, 1);
+fn composed_text_stays_where_it_was_when_a_click_moves_the_caret() {
+    let mut h = Harness::new(&["abcd", "ef"]);
+    h.caret(1, 1);
     h.frame(vec![preedit("に", 1..1)]);
-    h.caret(0, 3);
-    h.frame(commit("に"));
-    assert_eq!(h.model.paragraphs, ["aにbcd"]);
-    assert_eq!(h.focus(), Position::new(0, 4), "still between c and d");
+    click_at_the_start(&mut h);
+    assert_eq!(h.model.paragraphs, ["abcd", "eにf"]);
+    assert_eq!(h.drawn, ["abcd", "eにf"]);
+    assert_eq!(h.focus(), Position::new(0, 0), "where the click put it");
+
+    h.frame(vec![preedit("か", 1..1)]);
+    assert_eq!(h.drawn, ["かabcd", "eにf"]);
+}
+
+/// Some input methods answer the request to stop with the text they had, and
+/// some say again what they were composing before the request reaches them.
+#[test]
+fn what_an_input_method_says_late_is_not_typed_again() {
+    for late in [commit("に"), vec![preedit("に", 1..1)]] {
+        let mut h = Harness::new(&["abcd"]);
+        h.caret(0, 1);
+        h.frame(vec![preedit("に", 1..1)]);
+        h.caret(0, 3);
+        h.frame(Vec::new());
+        h.frame(late);
+        assert_eq!(h.model.paragraphs, ["aにbcd"]);
+        assert_eq!(h.drawn, ["aにbcd"]);
+        assert_eq!(h.focus(), Position::new(0, 4), "still between c and d");
+    }
 }
 
 #[test]

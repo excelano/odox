@@ -39,6 +39,10 @@ const FILTER: EventFilter = EventFilter {
     escape: false,
 };
 
+/// How many seconds an input method that was stopped may go on about the text
+/// it had.
+const LATE: f64 = 0.3;
+
 /// A paragraph as the application laid it out and where it is on screen.
 pub struct Laid {
     /// The galley egui made of the paragraph's [`crate::ParagraphJob`].
@@ -98,6 +102,9 @@ pub struct RichEdit<P> {
     clipboard: Option<&'static dyn Clipboard>,
     /// What an input method is composing.
     composing: Option<Composing<P>>,
+    /// Composed text the editor kept when it stopped the input method, and
+    /// when that was.
+    finished: Option<(String, f64)>,
     /// Keys that came after a click in the frame the click came in, kept for
     /// the next frame, when the caret is where the click put it.
     deferred: Vec<Event>,
@@ -182,6 +189,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             clip: None,
             clipboard: None,
             composing: None,
+            finished: None,
             deferred: Vec::new(),
         }
     }
@@ -390,7 +398,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             self.dragging = false;
             // The input method lets go with the keyboard, and what it had
             // would reach whoever has the keyboard now.
-            return self.finish_composing(model);
+            return self.finish_composing(ui, model);
         }
         ui.memory_mut(|memory| memory.set_focus_lock_filter(self.id, FILTER));
         if self.dragging {
@@ -399,6 +407,16 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         }
         self.settle(model);
 
+        // The caret went elsewhere, as a click puts it. Not every input method
+        // hands over its text when it is stopped, so the editor keeps it.
+        let mut changed = false;
+        if let (Some(composing), Some(selection)) = (&self.composing, &self.selection)
+            && composing.at != selection.focus
+        {
+            changed = self.finish_composing(ui, model);
+            ui.memory_mut(egui::Memory::interrupt_ime);
+        }
+
         events.extend(ui.input(|input| input.filtered_events(&FILTER)));
         let click = |event: &Event| matches!(event, Event::PointerButton { .. });
         if let Some(at) = events.iter().position(click) {
@@ -406,7 +424,6 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             self.deferred.retain(|event| !click(event));
             ui.ctx().request_repaint();
         }
-        let mut changed = false;
         for event in &events {
             let (moved, edited) = self.event(ui, model, event);
             if moved || edited {
@@ -414,13 +431,6 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
                 self.owed = Owed::Reveal;
             }
             changed |= edited;
-        }
-        // The caret went elsewhere, as a click puts it, and the input method is
-        // to finish where it was.
-        if let (Some(composing), Some(selection)) = (&self.composing, &self.selection)
-            && composing.at != selection.focus
-        {
-            ui.memory_mut(egui::Memory::interrupt_ime);
         }
         // An input method takes its text back before it hands over the result,
         // both in one frame.
@@ -488,12 +498,35 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
     }
 
     /// Keep what was composed so far as it stands.
-    fn finish_composing<M: Model<Paragraph = P>>(&mut self, model: &mut M) -> bool {
+    fn finish_composing<M: Model<Paragraph = P>>(&mut self, ui: &Ui, model: &mut M) -> bool {
         let Some(composing) = &self.composing else {
             return false;
         };
         let text = composing.text.clone();
-        !text.is_empty() && self.commit(model, &text)
+        if text.is_empty() {
+            return false;
+        }
+        let changed = self.commit(model, &text);
+        self.finished = Some((text, ui.input(|input| input.time)));
+        changed
+    }
+
+    /// Whether an input method is still speaking of text the editor already
+    /// kept: its result, or the same text composed again.
+    fn is_late(&mut self, ui: &Ui, event: &ImeEvent) -> bool {
+        let Some((text, at)) = &self.finished else {
+            return false;
+        };
+        let late = ui.input(|input| input.time) - at < LATE
+            && match event {
+                ImeEvent::Preedit { text: again, .. } => again.is_empty() || again == text,
+                ImeEvent::Commit(_) => true,
+                _ => false,
+            };
+        if !late {
+            self.finished = None;
+        }
+        late
     }
 
     /// Paint a paragraph with the selection and the caret over it, and take
@@ -759,6 +792,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             Event::Text(text) if !text.is_empty() && text != "\n" && text != "\r" => {
                 (false, self.type_text(model, text))
             }
+            Event::Ime(event) if self.is_late(ui, event) => (false, false),
             Event::Ime(ImeEvent::Commit(text)) => {
                 if text.is_empty() || text == "\n" || text == "\r" {
                     return self.compose(model, "", None);

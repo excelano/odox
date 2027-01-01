@@ -819,7 +819,15 @@ impl<V: View> eframe::App for Shell<V> {
         let ctx = ui.ctx().clone();
         ctx.output_mut(|output| output.ime = None);
         self.draw(ui, &ctx);
-        self.ime = ctx.output(|output| output.ime);
+        let ime = ctx.output(|output| output.ime);
+        #[cfg(target_os = "macos")]
+        if ime.map_or(self.ime.is_some(), |ime| ime.should_interrupt_composition) {
+            discard_composition();
+        }
+        self.ime = ime.map(|ime| egui::output::IMEOutput {
+            should_interrupt_composition: false,
+            ..ime
+        });
     }
 
     /// A window that ends with changes nobody was asked about, as a logout
@@ -1552,6 +1560,18 @@ fn not_kept(reason: &str) -> String {
         t("Unsaved changes cannot be kept in case the window stops: {reason}"),
         &[("reason", reason)],
     )
+}
+
+/// Have macOS forget what its input method is composing. winit switches the
+/// input method off without saying so to macOS, which would go on with the old
+/// text at the next key.
+#[cfg(target_os = "macos")]
+fn discard_composition() {
+    let context = objc2::MainThreadMarker::new()
+        .and_then(objc2_app_kit::NSTextInputContext::currentInputContext);
+    if let Some(context) = context {
+        context.discardMarkedText();
+    }
 }
 
 #[cfg(test)]
