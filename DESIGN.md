@@ -202,8 +202,17 @@ to right unless `style:writing-mode` says otherwise, as `LibreOffice` reads it;
 `start` is still the left margin, as `LibreOffice` aligns it. egui has no such
 algorithm, so such a paragraph is broken into lines here and each line handed
 to egui in the order it is drawn, a word read right to left as written for the
-shaper to turn; what is drawn then does not line up with what is written, so
-it is read and not edited, and hovering it in edit mode says so. The PDF
+shaper to turn. The galley that comes back has its glyphs in that order, and
+more of them than the text has characters, so `egui_richedit::reorder` gives it
+a glyph for each character as it is written, where it was drawn, and the
+paragraph's `OffsetMap` says which way each reads; the caret, a click, a
+selection and everything drawn over the text ask the map and not the galley.
+The caret has one place at each offset: where the two directions meet, beside
+the character that reads the way the paragraph does. Left and Right go the way
+they point, a letter and its points as one; by words, and past a line's end,
+they follow the paragraph's direction. Out of edit mode such a paragraph is not
+selectable, because egui's own selection reads a galley from left to right, and
+a tab in one is as wide as a space. The PDF
 export shapes such a stretch right to left and draws each line's runs in the
 same order, its text read in the order it is written. Small capitals are capitals at 80%
 of the size. In them and in text a style puts in capitals, `ß` is `ẞ`, as
@@ -285,7 +294,7 @@ its characters, in the document's ink at less than half its strength: a dot
 in a space, a degree sign in a no-break space, an arrow across a tab, a return
 arrow at a line break and a pilcrow after the last character, so nothing is
 laid out differently and the PDF, which lays out its own lines, never sees
-them. A slideshow and text read right to left in its visual order draw none.
+them. A slideshow draws none.
 
 **A menu entry has a letter the keyboard reaches it by** (`mnemonic.rs`),
 marked in its message with `&` before the letter, `&&` for an ampersand, so

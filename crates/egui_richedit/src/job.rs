@@ -10,6 +10,8 @@ use egui::TextFormat;
 use egui::epaint::text::ByteIndex;
 use egui::text::{LayoutJob, LayoutSection};
 
+use crate::order::Order;
+
 /// A paragraph's text as it is drawn, built piece by piece so that every
 /// drawn character is known to stand for some part of the model's text.
 ///
@@ -176,6 +178,7 @@ impl ParagraphJob {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct OffsetMap {
     pieces: Vec<Piece>,
+    pub(crate) order: Option<Order>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

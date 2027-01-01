@@ -5,6 +5,7 @@
 // Built with AI assistance (Claude, Anthropic)
 
 use std::collections::HashMap;
+use std::ops::Range;
 use std::sync::Arc;
 
 use egui::emath::TSTransform;
@@ -14,7 +15,7 @@ use egui::text_selection::accesskit_text::update_accesskit_for_text_widget;
 use egui::text_selection::text_cursor_state::{
     ccursor_next_word, ccursor_previous_word, is_word_char,
 };
-use egui::text_selection::visuals::{paint_text_cursor, paint_text_selection};
+use egui::text_selection::visuals::paint_text_cursor;
 use egui::{
     CursorIcon, Event, EventFilter, Galley, IMEPurpose, Id, ImeEvent, Key, Modifiers, Pos2,
     Response, Role, Sense, Ui, WidgetInfo, vec2,
@@ -455,7 +456,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         if let Some(range) = self.selected_here(paragraph, &map)
             && focused
         {
-            paint_text_selection(&mut galley, ui.visuals(), &range, None);
+            map.highlight(&mut galley, ui.visuals(), range);
         }
         ui.painter()
             .galley(origin, galley.clone(), ui.visuals().text_color());
@@ -469,7 +470,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
                 index: CharIndex(map.to_galley(selection.focus.offset)),
                 prefer_next_row: self.next_row,
             };
-            let caret = galley.pos_from_cursor(cursor).translate(origin.to_vec2());
+            let caret = map.caret(&galley, cursor).translate(origin.to_vec2());
             let since = ui.input(|input| input.time) - self.last_interaction;
             paint_text_cursor(ui, ui.painter(), caret, since);
             if self.owed == Owed::Reveal {
@@ -643,20 +644,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         let extend = modifiers.shift;
         match key {
             Key::ArrowLeft | Key::ArrowRight => {
-                let right = key == Key::ArrowRight;
-                let to = if !selection.is_caret() && !extend {
-                    // An arrow on a selection goes to its near end.
-                    let (from, to) = self.ordered(&selection);
-                    if right { to } else { from }
-                } else if modifiers.mac_cmd {
-                    self.row_edge(model, &selection.focus, right)
-                } else if right {
-                    step_right(model, &selection.focus, word)
-                } else {
-                    step_left(model, &selection.focus, word)
-                };
-                self.next_row = false;
-                self.move_to(to, extend);
+                self.arrow(model, &selection, key == Key::ArrowRight, modifiers);
                 (true, false)
             }
             Key::A if modifiers.command => {
@@ -737,6 +725,39 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             Key::Tab if modifiers.is_none() => (false, self.type_text(model, "\t")),
             _ => (false, false),
         }
+    }
+
+    /// Move the caret a character, a word or to the end of its row, to the
+    /// right or to the left.
+    fn arrow<M: Model<Paragraph = P>>(
+        &mut self,
+        model: &M,
+        selection: &Selection<P>,
+        right: bool,
+        modifiers: Modifiers,
+    ) {
+        // Alt on a Mac, Ctrl elsewhere, and egui's own text box takes either.
+        let word = modifiers.alt || modifiers.ctrl;
+        let focus = &selection.focus;
+        // Onward is the way the paragraph reads.
+        let onward = right != self.reads_right_to_left(&focus.paragraph);
+        let mut next_row = false;
+        let to = if !selection.is_caret() && !modifiers.shift {
+            // An arrow on a selection goes to its near end.
+            let (from, to) = self.ordered(selection);
+            if onward { to } else { from }
+        } else if modifiers.mac_cmd {
+            self.row_edge(model, focus, onward)
+        } else if let Some((to, row)) = self.beside(focus, right).filter(|_| !word) {
+            next_row = row;
+            to
+        } else if onward {
+            step_right(model, focus, word)
+        } else {
+            step_left(model, focus, word)
+        };
+        self.next_row = next_row;
+        self.move_to(to, modifiers.shift);
     }
 
     /// Put the caret at a position, or take the selection's focus there.
@@ -971,6 +992,36 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         }
     }
 
+    /// Whether a paragraph as a whole reads right to left, as it was last
+    /// drawn.
+    fn reads_right_to_left(&self, paragraph: &P) -> bool {
+        self.placed
+            .get(paragraph)
+            .is_some_and(|placed| placed.map.reads_right_to_left())
+    }
+
+    /// The position drawn beside another, to the right or to the left, and
+    /// whether the caret is at the start of a row there, in a paragraph drawn
+    /// in another order than it is written. `None` in any other paragraph, and
+    /// past the paragraph's ends.
+    fn beside(&self, at: &Position<P>, right: bool) -> Option<(Position<P>, bool)> {
+        let Placed { galley, map, .. } = self.placed.get(&at.paragraph)?;
+        let order = map.order()?;
+        let mut cursor = CCursor {
+            index: CharIndex(map.to_galley(at.offset)),
+            prefer_next_row: self.next_row,
+        };
+        loop {
+            cursor = order.beside(galley, cursor, right)?;
+            let offset = map.to_model(cursor.index.0);
+            // An atom is stepped over whole.
+            if map.to_galley(offset) == cursor.index.0 {
+                let to = Position::new(at.paragraph.clone(), offset);
+                return Some((to, cursor.prefer_next_row));
+            }
+        }
+    }
+
     /// The start or the end of the row a position is drawn on. Without last
     /// frame's layout of its paragraph, the paragraph's own start or end.
     fn row_edge<M: Model<Paragraph = P>>(
@@ -1007,8 +1058,8 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             prefer_next_row: self.next_row,
         };
         let caret = placed
-            .galley
-            .pos_from_cursor(cursor)
+            .map
+            .caret(&placed.galley, cursor)
             .translate(placed.origin.to_vec2());
         let x = self.column.unwrap_or_else(|| caret.center().x);
         let y = caret.center().y
@@ -1026,9 +1077,8 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             .placed
             .iter()
             .min_by(|(_, a), (_, b)| distance(a).total_cmp(&distance(b)))?;
-        let landed = there
-            .galley
-            .cursor_from_pos(vec2(x - there.origin.x, y - there.origin.y));
+        let point = vec2(x - there.origin.x, y - there.origin.y);
+        let landed = there.map.cursor_at(&there.galley, point);
         let to = Position::new(paragraph.clone(), there.map.to_model(landed.index.0));
         self.column = Some(x);
         self.next_row = landed.prefer_next_row;
@@ -1060,18 +1110,14 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         };
         let x = self
             .column
-            .unwrap_or_else(|| placed.origin.x + galley.pos_from_cursor(cursor).center().x);
+            .unwrap_or_else(|| placed.origin.x + placed.map.caret(galley, cursor).center().x);
         self.column = Some(x);
 
         let row = galley.layout_from_cursor(cursor).row;
         let last_row = galley.rows.len().saturating_sub(1);
         if (down && row < last_row) || (!down && row > 0) {
-            let h = Some(x - placed.origin.x);
-            let (moved, _) = if down {
-                galley.cursor_down_one_row(&cursor, h)
-            } else {
-                galley.cursor_up_one_row(&cursor, h)
-            };
+            let to = if down { row + 1 } else { row - 1 };
+            let moved = placed.map.cursor_on_row(galley, to, x - placed.origin.x);
             self.next_row = moved.prefer_next_row;
             return Position::new(at.paragraph.clone(), placed.map.to_model(moved.index.0));
         }
@@ -1088,7 +1134,9 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             there.galley.rows.last()
         };
         let y = target_row.map_or(0.0, |row| row.rect().center().y);
-        let landed = there.galley.cursor_from_pos(vec2(x - there.origin.x, y));
+        let landed = there
+            .map
+            .cursor_at(&there.galley, vec2(x - there.origin.x, y));
         self.next_row = landed.prefer_next_row;
         Position::new(neighbour.clone(), there.map.to_model(landed.index.0))
     }
@@ -1106,7 +1154,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         (pos, here): (Option<Pos2>, bool),
     ) {
         let clicked = here && response.clicked();
-        let at_pointer = |pos: Pos2| galley.cursor_from_pos(pos - origin);
+        let at_pointer = |pos: Pos2| map.cursor_at(galley, pos - origin);
         let (pressed, down, shift) = ui.input(|input| {
             (
                 input.pointer.primary_pressed(),
@@ -1186,7 +1234,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
     /// Paragraphs are painted in document order, so the first end of the
     /// selection met is its start, and every paragraph until the other end is
     /// selected whole.
-    fn selected_here(&mut self, paragraph: &P, map: &OffsetMap) -> Option<CCursorRange> {
+    fn selected_here(&mut self, paragraph: &P, map: &OffsetMap) -> Option<Range<usize>> {
         let selection = self.selection.as_ref().filter(|s| !s.is_caret())?;
         let (anchor, focus) = (&selection.anchor, &selection.focus);
         let (start, end) = match (
@@ -1213,10 +1261,7 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
             (false, false) if self.placing.inside => (0, map.model_len()),
             (false, false) => return None,
         };
-        Some(CCursorRange::two(
-            CCursor::new(map.to_galley(start)),
-            CCursor::new(map.to_galley(end)),
-        ))
+        Some(map.to_galley(start)..map.to_galley(end))
     }
 }
 

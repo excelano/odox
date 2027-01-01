@@ -587,7 +587,11 @@ fn spell_cell(
     odox_ui::spell::mark(
         ui,
         (response, response.interact_pointer_pos()),
-        (&output.galley, output.galley_pos),
+        (
+            &output.galley,
+            &odox_ui::spell::OffsetMap::default(),
+            output.galley_pos,
+        ),
         text,
         &wrong,
         zoom,

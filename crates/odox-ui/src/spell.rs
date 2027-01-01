@@ -19,6 +19,7 @@ use std::io::Write as _;
 mod codepages;
 
 use eframe::egui;
+pub use egui_richedit::OffsetMap;
 use odox_core::language::{Languages, Letters};
 /// A dictionary, with the scripts its letters are written in.
 pub struct Lexicon {
@@ -454,7 +455,7 @@ fn suggested(
 pub fn mark(
     ui: &mut egui::Ui,
     (response, pointer): (&egui::Response, Option<egui::Pos2>),
-    (galley, origin): (&egui::Galley, egui::Pos2),
+    (galley, map, origin): (&egui::Galley, &OffsetMap, egui::Pos2),
     drawn: &str,
     wrong: &[(Range<usize>, String)],
     zoom: f32,
@@ -465,14 +466,14 @@ pub fn mark(
     let speller = Speller::shared();
     if ui.is_rect_visible(response.rect) {
         for (range, _) in wrong {
-            wave(ui, galley, origin, range.clone(), zoom);
+            wave(ui, (galley, map, origin), range.clone(), zoom);
         }
     }
     let asked = response.id.with("spelling");
     if response.secondary_clicked()
         && let Some(at) = pointer
     {
-        let index = galley.cursor_from_pos(at - origin).index.0;
+        let index = map.cursor_at(galley, at - origin).index.0;
         let chars: Vec<char> = drawn.chars().collect();
         let hit = wrong
             .iter()
@@ -536,23 +537,18 @@ pub fn mark(
 }
 
 /// A red wave under the drawn characters of a range, row by row.
-fn wave(ui: &egui::Ui, galley: &egui::Galley, origin: egui::Pos2, range: Range<usize>, zoom: f32) {
-    use egui::text::CCursor;
-    let mut rows: Vec<(f32, f32, f32)> = Vec::new();
-    for index in range {
-        let from = galley.pos_from_cursor(CCursor::new(index));
-        let to = galley.pos_from_cursor(CCursor::new(index + 1));
-        let bottom = from.max.y;
-        match rows.last_mut() {
-            Some((y, _, right)) if (*y - bottom).abs() < 0.5 => *right = to.min.x.max(*right),
-            _ => rows.push((bottom, from.min.x, to.min.x.max(from.min.x))),
-        }
-    }
+fn wave(
+    ui: &egui::Ui,
+    (galley, map, origin): (&egui::Galley, &OffsetMap, egui::Pos2),
+    range: Range<usize>,
+    zoom: f32,
+) {
     let height = (1.5 * zoom).clamp(1.0, 3.0);
     let stroke = egui::Stroke::new(1.0, egui::Color32::from_rgb(0xe0, 0x1b, 0x24));
-    for (y, left, right) in rows {
+    for row in map.spans(galley, range) {
+        let (y, right) = (row.bottom(), row.right());
         let mut points = Vec::new();
-        let mut x = left;
+        let mut x = row.left();
         let mut up = false;
         while x <= right {
             let dy = if up { -height } else { 0.0 };

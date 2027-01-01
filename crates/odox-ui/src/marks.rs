@@ -8,7 +8,7 @@
 use eframe::egui::text::CCursor;
 use eframe::egui::{
     Align2, Color32, Context, FontId, Galley, Id, Key, KeyboardShortcut, Modifiers, Pos2, Rect, Ui,
-    pos2,
+    vec2,
 };
 use egui_richedit::OffsetMap;
 
@@ -71,32 +71,35 @@ pub fn paint(ui: &Ui, galley: &Galley, map: &OffsetMap, origin: Pos2, flat: &str
 /// the point is, and how large. The paragraph's end is after the last thing
 /// shown, a note's citation or a field's value included.
 fn placed(galley: &Galley, map: &OffsetMap, flat: &str) -> Vec<(Pos2, &'static str, Align2, f32)> {
-    let place = |offset: usize| {
-        galley.pos_from_cursor(CCursor::new(map.to_galley(offset.min(map.model_len()))))
-    };
+    let drawn = |offset: usize| map.to_galley(offset.min(map.model_len()));
+    let caret = |index: usize| map.caret(galley, CCursor::new(index));
     of(flat)
         .into_iter()
         .map(|(at, mark)| {
             let here = match mark {
-                Mark::ParagraphEnd => galley.pos_from_cursor(CCursor::new(galley.len())),
-                _ => place(at),
+                Mark::ParagraphEnd => caret(galley.len()),
+                _ => caret(drawn(at)),
             };
             let size = here.height() * 0.7;
             let span = |here: Rect| {
-                let next = place(at + 1);
-                let end = if (next.center().y - here.center().y).abs() < 1.0 {
-                    next.left()
-                } else {
-                    here.left() + here.height() * 0.3
-                };
-                pos2(f32::midpoint(here.left(), end), here.center().y)
+                let covered = map.spans(galley, drawn(at)..drawn(at + 1));
+                covered.first().map_or_else(
+                    || here.left_center() + vec2(here.height() * 0.15, 0.0),
+                    Rect::center,
+                )
+            };
+            // What ends a line goes on the way the paragraph reads.
+            let after = if map.reads_right_to_left() {
+                Align2::RIGHT_CENTER
+            } else {
+                Align2::LEFT_CENTER
             };
             let (point, symbol, align) = match mark {
                 Mark::Space => (span(here), "\u{b7}", Align2::CENTER_CENTER),
                 Mark::NoBreakSpace => (span(here), "\u{b0}", Align2::CENTER_CENTER),
                 Mark::Tab => (span(here), "\u{2192}", Align2::CENTER_CENTER),
-                Mark::LineBreak => (here.left_center(), "\u{21b5}", Align2::LEFT_CENTER),
-                Mark::ParagraphEnd => (here.left_center(), "\u{b6}", Align2::LEFT_CENTER),
+                Mark::LineBreak => (here.left_center(), "\u{21b5}", after),
+                Mark::ParagraphEnd => (here.left_center(), "\u{b6}", after),
             };
             (point, symbol, align, size)
         })

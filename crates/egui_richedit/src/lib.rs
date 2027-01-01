@@ -37,10 +37,12 @@
 
 mod editor;
 mod job;
+mod order;
 mod raise;
 
 pub use editor::{Laid, OBJECT, RichEdit};
 pub use job::{OffsetMap, ParagraphJob};
+pub use order::{Direction, DrawnLine, DrawnRun, Order, reorder};
 pub use raise::raise;
 
 use std::any::Any;

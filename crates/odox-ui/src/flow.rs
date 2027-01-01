@@ -24,11 +24,11 @@ use eframe::egui::{
     Align, Align2, Color32, ColorImage, Context, CursorIcon, Galley, Pos2, Rect, Response, Role,
     Sense, Stroke, StrokeKind, TextFormat, TextureHandle, TextureOptions, Ui, UiBuilder, Vec2,
     WidgetInfo, pos2,
-    text::{CCursor, CCursorRange, LayoutJob},
-    text_selection::{LabelSelectionState, visuals::paint_text_selection},
+    text::{CCursor, LayoutJob},
+    text_selection::LabelSelectionState,
     vec2,
 };
-use egui_richedit::{Laid, OffsetMap, ParagraphJob};
+use egui_richedit::{Direction, DrawnLine, DrawnRun, Laid, OffsetMap, Order, ParagraphJob};
 use odox_core::language::Languages;
 use odox_core::{
     Border, Document, Element, Family, Gradient, Node, Ns, Offset, Properties, SMALL_CAPS, TabKind,
@@ -543,16 +543,15 @@ impl Flow<'_> {
         if hits.is_empty() {
             return;
         }
-        let at = |offset: usize| CCursor::new(map.to_galley(offset.min(map.model_len())));
+        let at = |offset: usize| map.to_galley(offset.min(map.model_len()));
         for (range, current) in hits {
             let mut visuals = ui.visuals().clone();
             visuals.selection.bg_fill = format::match_fill(current);
             visuals.selection.stroke.color = Color32::BLACK;
-            let cursors = CCursorRange::two(at(range.start), at(range.end));
-            paint_text_selection(galley, &visuals, &cursors, None);
+            map.highlight(galley, &visuals, at(range.start)..at(range.end));
             if current && find.reveal() {
-                let start = galley.pos_from_cursor(at(range.start));
-                let end = galley.pos_from_cursor(at(range.end));
+                let start = map.caret(galley, CCursor::new(at(range.start)));
+                let end = map.caret(galley, CCursor::new(at(range.end)));
                 ui.scroll_to_rect(
                     start.union(end).translate(origin.to_vec2()),
                     Some(Align::Center),
@@ -581,12 +580,8 @@ impl Flow<'_> {
         else {
             return;
         };
-        let cursor = galley.cursor_from_pos(pointer - origin);
-        let caret = galley.pos_from_cursor(cursor).center().x + origin.x;
-        let character = if pointer.x < caret {
-            cursor.index.0.saturating_sub(1)
-        } else {
-            cursor.index.0
+        let Some(character) = map.character_at(galley, pointer - origin) else {
+            return;
         };
         let offset = map.to_model(character);
         let Some(href) = links
@@ -675,11 +670,14 @@ impl Flow<'_> {
             egui_richedit::raise(ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)), &rises);
         // A paragraph with text that reads right to left is drawn from a
         // second layout, each of its lines in the order it reads, which egui
-        // does not do; what is drawn then no longer lines up with what is
-        // written character for character, so it is read, not edited.
-        let visual = written.map(|written| in_visual_order(ui, &written, &rises, right_to_left));
-        let height = visual.as_ref().unwrap_or(&galley).size().y;
-        let edited = !self.detached && self.page.is_some() && visual.is_none();
+        // does not do. Its map then says where each character was drawn.
+        let (galley, map) =
+            match written.and_then(|written| in_order(ui, &written, &rises, right_to_left)) {
+                Some((visual, order)) => (visual, map.in_order(order)),
+                None => (galley, map),
+            };
+        let height = galley.size().y;
+        let edited = !self.detached && self.page.is_some();
         // Click and drag, and not merely hover: the selection plugin begins a
         // selection only on a response whose sense includes drag, which is what
         // `Label` adds to its own when it is selectable, and the click half is
@@ -736,12 +734,6 @@ impl Flow<'_> {
         let origin = pos2(anchor, rect.top());
         paint_leaders(ui, &leaders, origin, &base);
         if self.veil.hiding {
-        } else if let Some(visual) = visual {
-            ui.painter().galley(origin, visual, base.color);
-            expose(ui, &response, element, &galley, origin, false);
-            if self.page.is_some() && !self.detached {
-                response.on_hover_text(t("Text that reads right to left cannot be edited yet."));
-            }
         } else {
             let over = self.marks
                 || holds_change_mark(element)
@@ -749,7 +741,7 @@ impl Flow<'_> {
                 || element.descendant(&Ns::Text, "note").is_some();
             let kept =
                 (over && ui.is_rect_visible(rect)).then(|| (Arc::clone(&galley), map.clone()));
-            self.written_order(ui, element, &response, (galley, map), origin, &base, edited);
+            self.text(ui, element, &response, (galley, map), origin, &base, edited);
             if let Some(laid) = kept {
                 self.over_text(ui, element, rect, laid, origin, ground.ink);
             }
@@ -804,9 +796,14 @@ impl Flow<'_> {
             Some((moved, pointer)) => (moved, *pointer),
             None => (response, response.interact_pointer_pos()),
         };
-        if let Some((range, word)) =
-            crate::spell::mark(ui, clicked, (&galley, origin), drawn, &wrong, self.zoom)
-        {
+        if let Some((range, word)) = crate::spell::mark(
+            ui,
+            clicked,
+            (&galley, &map, origin),
+            drawn,
+            &wrong,
+            self.zoom,
+        ) {
             let model = map.to_model(range.start)..map.to_model(range.end);
             if !model.is_empty() {
                 self.corrected = Some((self.path.clone(), model, word));
@@ -846,10 +843,11 @@ impl Flow<'_> {
         );
     }
 
-    /// Draw a paragraph laid out in the order it is written, through the page
-    /// editor in edit mode and egui's selection otherwise, with its links.
+    /// Draw a paragraph's text, through the page editor in edit mode and egui's
+    /// selection otherwise, with its links. egui selects text only in the order
+    /// it is written, so a paragraph drawn in another is not selectable there.
     #[allow(clippy::too_many_arguments)]
-    fn written_order(
+    fn text(
         &mut self,
         ui: &mut Ui,
         element: &Element,
@@ -880,6 +878,8 @@ impl Flow<'_> {
                 }
                 None => page.paragraph(ui, response, &self.path, laid),
             }
+        } else if map.is_reordered() {
+            ui.painter().galley(origin, galley, base.color);
         } else {
             LabelSelectionState::label_text_selection(
                 ui,
@@ -1560,11 +1560,9 @@ impl Flow<'_> {
         (galley, map): (&Galley, &OffsetMap),
         origin: Pos2,
     ) {
-        let place = |offset: usize| {
-            galley
-                .pos_from_cursor(CCursor::new(map.to_galley(offset.min(map.model_len()))))
-                .translate(origin.to_vec2())
-        };
+        let at_offset = |offset: usize| map.to_galley(offset.min(map.model_len()));
+        let around =
+            |from: usize, to: usize| bounds(galley, map, from..to).translate(origin.to_vec2());
         let mut starts: HashMap<String, usize> = HashMap::new();
         let mut found: Vec<(String, Rect)> = Vec::new();
         for (at, kind, id) in edit::change_marks(paragraph) {
@@ -1574,25 +1572,21 @@ impl Flow<'_> {
                 }
                 "end" => {
                     let from = starts.remove(&id).unwrap_or(0);
-                    found.push((id, place(from).union(place(at))));
+                    found.push((id, around(at_offset(from), at_offset(at))));
                 }
                 _ => {
                     let shown = self
                         .tracked(&id)
                         .and_then(|(c, _)| c.deleted.as_ref())
                         .map_or(0, |d| d.chars().count() + 2);
-                    let start = map.to_galley(at.min(map.model_len()));
-                    let rect = galley
-                        .pos_from_cursor(CCursor::new(start))
-                        .union(galley.pos_from_cursor(CCursor::new(start + shown)))
-                        .translate(origin.to_vec2());
-                    found.push((id, rect));
+                    let start = at_offset(at);
+                    found.push((id, around(start, start + shown)));
                 }
             }
         }
         let end = edit::text(paragraph).chars().count();
         for (id, from) in starts {
-            found.push((id, place(from).union(place(end))));
+            found.push((id, around(at_offset(from), at_offset(end))));
         }
         let editable = self.page.is_some() && !self.detached;
         for (id, rect) in found {
@@ -1681,12 +1675,8 @@ impl Flow<'_> {
             let shown_before = if before.0 == at { before.1 } else { 0 };
             before = (at, shown_before + citation.chars().count());
             let start = map.to_galley(at.min(map.model_len())) + shown_before;
-            let place = |index: usize| {
-                galley
-                    .pos_from_cursor(CCursor::new(index))
-                    .translate(origin.to_vec2())
-            };
-            let anchor = place(start).union(place(start + citation.chars().count()));
+            let anchor = bounds(galley, map, start..start + citation.chars().count())
+                .translate(origin.to_vec2());
             let header = if note.attr(&Ns::Text, "note-class") == Some("endnote") {
                 fill(t("Endnote {number}"), &[("number", &citation)])
             } else {
@@ -1727,21 +1717,16 @@ impl Flow<'_> {
             .and_then(|page| page.selection())
             .filter(|selection| selection.focus.paragraph == self.path)
             .map(|selection| selection.focus.offset);
-        let place = |offset: usize| {
-            galley
-                .pos_from_cursor(CCursor::new(map.to_galley(offset.min(map.model_len()))))
-                .translate(origin.to_vec2())
-        };
+        let at_offset = |offset: usize| map.to_galley(offset.min(map.model_len()));
         for (index, (at, note)) in edit::annotations_in(paragraph).into_iter().enumerate() {
-            let here = place(at);
+            let here = map
+                .caret(galley, CCursor::new(at_offset(at)))
+                .translate(origin.to_vec2());
             if let Some(end) = note.end {
-                for offset in at..end {
-                    let (from, to) = (place(offset), place(offset + 1));
-                    if (from.top() - to.top()).abs() < 0.5 {
-                        let tint = Rect::from_min_max(from.left_top(), to.left_bottom());
-                        ui.painter()
-                            .rect_filled(tint, 0.0, amber.gamma_multiply(0.25));
-                    }
+                for tint in map.spans(galley, at_offset(at)..at_offset(end)) {
+                    let tint = tint.translate(origin.to_vec2());
+                    ui.painter()
+                        .rect_filled(tint, 0.0, amber.gamma_multiply(0.25));
                 }
             }
             ui.painter().vline(
@@ -2104,6 +2089,30 @@ pub fn in_visual_order(
     written_rises: &[f32],
     right_to_left: bool,
 ) -> Arc<Galley> {
+    visual_order(ui, written, written_rises, right_to_left).0
+}
+
+/// [`in_visual_order`] to be edited: the galley with a glyph for each
+/// character as it is written, and the order its lines are drawn in. `None`
+/// where egui drew the lines in a way that cannot be told apart.
+fn in_order(
+    ui: &Ui,
+    written: &LayoutJob,
+    written_rises: &[f32],
+    right_to_left: bool,
+) -> Option<(Arc<Galley>, Order)> {
+    let (galley, lines) = visual_order(ui, written, written_rises, right_to_left);
+    egui_richedit::reorder(galley, written.clone(), &lines, right_to_left)
+}
+
+/// The galley of a paragraph in reading order, and what each of its rows was
+/// made of.
+fn visual_order(
+    ui: &Ui,
+    written: &LayoutJob,
+    written_rises: &[f32],
+    right_to_left: bool,
+) -> (Arc<Galley>, Vec<DrawnLine>) {
     let text = written.text.as_str();
     let paragraph = bidi::Paragraph::new(text, right_to_left);
     let mut job = LayoutJob {
@@ -2124,33 +2133,64 @@ pub fn in_visual_order(
             .map(|section| section.format.clone())
             .unwrap_or_default()
     };
+    let chars = |range: &std::ops::Range<usize>| {
+        let start = text[..range.start].chars().count();
+        start..start + text[range.clone()].chars().count()
+    };
     let mut rises = Vec::new();
+    let mut drawn = Vec::new();
     for (index, line) in lines(ui, written).into_iter().enumerate() {
         if index > 0 {
             section(&mut job, "\n", format_at(line.start));
             rises.push(0.0);
         }
+        let start = chars(&line).start;
+        let mut runs = Vec::new();
         for run in paragraph.line(line) {
-            if run.right_to_left {
-                for piece in pieces(text, run.range).into_iter().rev() {
-                    append(&mut job, &mut rises, written, written_rises, piece, true);
-                }
+            let cut = if run.right_to_left {
+                pieces(text, run.range).into_iter().rev().collect()
             } else {
-                append(
-                    &mut job,
-                    &mut rises,
-                    written,
-                    written_rises,
-                    run.range,
-                    false,
-                );
+                vec![run.range]
+            };
+            for piece in cut {
+                let turned = run.right_to_left;
+                let first = job.sections.len();
+                let parts = append(&mut job, &mut rises, written, written_rises, piece, turned);
+                for (section, part) in job.sections[first..].iter().zip(parts) {
+                    let shown = &job.text[section.byte_range.as_usize()];
+                    let direction = match turned {
+                        false => Direction::LeftToRight,
+                        true if shown.chars().any(bidi::is_right_to_left) => Direction::Shaped,
+                        true => Direction::Reversed,
+                    };
+                    let mut own = LayoutJob::default();
+                    self::section(&mut own, shown, section.format.clone());
+                    let alone = ui.ctx().fonts_mut(|fonts| fonts.layout_job(own));
+                    runs.push(DrawnRun {
+                        chars: chars(&part),
+                        glyphs: alone.rows.iter().map(|row| row.glyphs.len()).sum(),
+                        direction,
+                    });
+                }
             }
         }
+        drawn.push(DrawnLine { start, runs });
     }
     if let (Some(lead), Some(first)) = (written.sections.first(), job.sections.first_mut()) {
         first.leading_space = lead.leading_space;
     }
-    egui_richedit::raise(ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)), &rises)
+    let galley = egui_richedit::raise(ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)), &rises);
+    (galley, drawn)
+}
+
+/// The rectangle around what a range of a galley's characters is drawn as, or
+/// its place where there is nothing in it.
+fn bounds(galley: &Galley, map: &OffsetMap, range: std::ops::Range<usize>) -> Rect {
+    let start = map.caret(galley, CCursor::new(range.start));
+    map.spans(galley, range)
+        .into_iter()
+        .reduce(Rect::union)
+        .unwrap_or(start)
 }
 
 /// Where a paragraph's lines break, as the bytes of each: after a space,
@@ -2208,14 +2248,31 @@ fn lines(ui: &Ui, written: &LayoutJob) -> Vec<std::ops::Range<usize>> {
 }
 
 /// A stretch that reads right to left, cut into its words and what lies
-/// between them, in the order they are written.
+/// between them, in the order they are written. Hebrew and Arabic written
+/// together are two words: egui shapes the two scripts apart and would draw
+/// the first of them on the left.
 fn pieces(text: &str, range: std::ops::Range<usize>) -> Vec<std::ops::Range<usize>> {
-    let worded = |character: char| bidi::is_right_to_left(character) || bidi::is_mark(character);
-    let mut pieces: Vec<(std::ops::Range<usize>, bool)> = Vec::new();
+    #[derive(Clone, Copy, PartialEq)]
+    enum Kind {
+        Between,
+        Hebrew,
+        Other,
+    }
+    let mut pieces: Vec<(std::ops::Range<usize>, Kind)> = Vec::new();
     for (offset, character) in text[range.clone()].char_indices() {
         let at = range.start + offset;
         let end = at + character.len_utf8();
-        let kind = worded(character);
+        let last = pieces.last().map(|(_, kind)| *kind);
+        let kind = if bidi::is_mark(character) {
+            last.filter(|&kind| kind != Kind::Between)
+                .unwrap_or(Kind::Other)
+        } else if !bidi::is_right_to_left(character) {
+            Kind::Between
+        } else if matches!(character, '\u{590}'..='\u{5ff}' | '\u{fb1d}'..='\u{fb4f}') {
+            Kind::Hebrew
+        } else {
+            Kind::Other
+        };
         match pieces.last_mut() {
             Some((piece, last)) if *last == kind => piece.end = end,
             _ => pieces.push((at..end, kind)),
@@ -2227,7 +2284,8 @@ fn pieces(text: &str, range: std::ops::Range<usize>) -> Vec<std::ops::Range<usiz
 /// Append a stretch of a paragraph's written text to a job, in the formats
 /// its sections give it and at the rises they were given: in the order it is
 /// written, or turned round and its brackets mirrored where it reads right to
-/// left and is not a word the shaper turns itself.
+/// left and is not a word the shaper turns itself. Answers what each section
+/// it added was written as, in the order they are drawn.
 fn append(
     job: &mut LayoutJob,
     rises: &mut Vec<f32>,
@@ -2235,7 +2293,7 @@ fn append(
     written_rises: &[f32],
     range: std::ops::Range<usize>,
     turned: bool,
-) {
+) -> Vec<std::ops::Range<usize>> {
     let text = written.text.as_str();
     let mut parts: Vec<(std::ops::Range<usize>, &TextFormat, f32)> = written
         .sections
@@ -2253,9 +2311,11 @@ fn append(
     if turned {
         parts.reverse();
     }
+    let mut added = Vec::new();
     for (part, format, rise) in parts {
         rises.push(rise);
-        let piece = &text[part];
+        let piece = &text[part.clone()];
+        added.push(part);
         if turned && !word {
             let mirrored: String = piece.chars().rev().map(bidi::mirrored).collect();
             section(job, &mirrored, format.clone());
@@ -2263,6 +2323,7 @@ fn append(
             section(job, piece, format.clone());
         }
     }
+    added
 }
 
 /// Add text to a job as a section of its own, which egui shapes on its own:
@@ -2292,8 +2353,8 @@ mod tests {
     };
 
     use super::{
-        Flow, Pictures, append, decode, holds_place, in_visual_order, laid, lines, pieces,
-        place_tabs,
+        Flow, Pictures, append, decode, holds_place, in_order, in_visual_order, laid, lines,
+        pieces, place_tabs,
     };
     use crate::format::{self, DEFAULT_SIZE};
 
@@ -2450,6 +2511,8 @@ mod tests {
         assert_eq!(cut, ["שלום", ", ", "עולם", "!"]);
         let pointed = "שָׁלוֹם עוֹלָם";
         assert_eq!(pieces(pointed, 0..pointed.len()).len(), 3);
+        let joined = "سلامשלום";
+        assert_eq!(pieces(joined, 0..joined.len()).len(), 2);
     }
 
     #[test]
@@ -2519,6 +2582,89 @@ mod tests {
     fn a_bracket_in_a_right_to_left_line_still_faces_what_it_holds() {
         let galley = in_frame(|ui| in_visual_order(ui, &written("א (ב)", 600.0), &[], true));
         assert_eq!(rows_on_screen(&galley), ["(ב) א"]);
+    }
+
+    /// Where the caret stands at each offset of a text, and the offset a click
+    /// there puts it at.
+    fn carets(text: &str, right_to_left: bool) -> Vec<(f32, usize)> {
+        in_frame(|ui| {
+            let job = written(text, 600.0);
+            let (galley, order) =
+                in_order(ui, &job, &[], right_to_left).expect("it is put in order");
+            assert_eq!(galley.text(), text);
+            let map = egui_richedit::OffsetMap::default().in_order(order);
+            (0..=text.chars().count())
+                .map(|offset| {
+                    let caret = map.caret(&galley, CCursor::new(offset));
+                    let back = map.cursor_at(&galley, caret.center().to_vec2());
+                    (caret.left(), back.index.0)
+                })
+                .collect()
+        })
+    }
+
+    #[test]
+    fn the_caret_stands_where_each_written_character_is_drawn() {
+        let stops = carets("ab שלום cd", false);
+        for (offset, &(_, back)) in stops.iter().enumerate() {
+            assert_eq!(back, offset, "a click on the caret keeps it");
+        }
+        let mut from_left: Vec<usize> = (0..stops.len()).collect();
+        from_left.sort_by(|&a, &b| stops[a].0.total_cmp(&stops[b].0));
+        assert_eq!(from_left, [0, 1, 2, 3, 6, 5, 4, 7, 8, 9, 10]);
+
+        let stops = carets("שלום 12", true);
+        let mut from_right: Vec<usize> = (0..stops.len()).collect();
+        from_right.sort_by(|&a, &b| stops[b].0.total_cmp(&stops[a].0));
+        assert_eq!(from_right, [0, 1, 2, 3, 4, 5, 6, 7]);
+    }
+
+    #[test]
+    fn a_letter_and_its_points_share_a_place() {
+        let stops = carets("שָׁלוֹם", true);
+        let places: Vec<f32> = stops.iter().map(|stop| stop.0).collect();
+        assert!(places[0] > places[1], "{places:?}");
+        assert!((places[1] - places[2]).abs() < 0.01, "{places:?}");
+        assert!((places[2] - places[3]).abs() < 0.01, "{places:?}");
+        assert!(places[3] > places[4] && places[4] > places[5], "{places:?}");
+        assert!((places[5] - places[6]).abs() < 0.01, "{places:?}");
+        assert!(places[6] > places[7], "{places:?}");
+        let arabic = carets("سلام", true);
+        assert!(
+            arabic.windows(2).all(|pair| pair[0].0 >= pair[1].0),
+            "{arabic:?}"
+        );
+    }
+
+    #[test]
+    fn every_kind_of_line_is_put_in_order() {
+        let texts = [
+            "שלום עולם מה שלומך היום שלום עולם (אבג) abc 123, שלום!",
+            "שלום\n",
+            "\nשלום\n\nab",
+            "   ",
+            "plain English",
+            "سَلَامٌ لا إله abc",
+            "\u{200f}",
+            "a\u{200f} ",
+            "𐤀𐤁 é👍🏽 ש",
+        ];
+        in_frame(|ui| {
+            for text in texts {
+                for width in [1.0, 60.0, 600.0] {
+                    for right_to_left in [false, true] {
+                        let job = written(text, width);
+                        let Some((galley, order)) = in_order(ui, &job, &[], right_to_left) else {
+                            panic!("{text:?} at {width}");
+                        };
+                        assert_eq!(galley.end().index.0, text.chars().count(), "{text:?}");
+                        let map = egui_richedit::OffsetMap::default().in_order(order);
+                        let whole = 0..text.chars().count();
+                        map.highlight(&mut galley.clone(), ui.visuals(), whole);
+                    }
+                }
+            }
+        });
     }
 
     #[test]
