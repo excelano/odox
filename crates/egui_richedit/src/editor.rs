@@ -497,8 +497,11 @@ impl<P: Clone + Eq + std::hash::Hash + std::fmt::Debug> RichEdit<P> {
         typed
     }
 
-    /// Keep what was composed so far as it stands.
-    fn finish_composing<M: Model<Paragraph = P>>(&mut self, ui: &Ui, model: &mut M) -> bool {
+    /// Keep what an input method composed so far as it stands. The editor does
+    /// this itself when it loses the keyboard; an application that closes an
+    /// editor as the keyboard goes calls it first. Answers whether the document
+    /// changed.
+    pub fn finish_composing<M: Model<Paragraph = P>>(&mut self, ui: &Ui, model: &mut M) -> bool {
         let Some(composing) = &self.composing else {
             return false;
         };

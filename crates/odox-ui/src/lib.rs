@@ -38,6 +38,7 @@ pub mod fonts;
 pub mod format;
 pub mod i18n;
 pub mod instance;
+pub mod line_edit;
 pub mod link_dialog;
 pub mod links;
 pub mod marks;

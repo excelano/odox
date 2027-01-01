@@ -7,7 +7,8 @@ use std::collections::HashSet;
 use std::path::Path;
 
 use eframe::egui::{
-    self, Align, Event, FontId, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui, pos2, vec2,
+    self, Align, Event, FontId, ImeEvent, Key, Modifiers, Rect, Sense, Stroke, StrokeKind, Ui,
+    pos2, vec2,
 };
 use odox_core::doc::{
     Block, Blocked, Message, Recalculated, Restructure, Sheet, SheetDocument, Value, Verdict,
@@ -19,6 +20,7 @@ use odox_core::{Document, Refused};
 use odox_ui::find::{Match, Options, Replaced, ranges, replace_ranges};
 use odox_ui::format::{self, DEFAULT_SIZE};
 use odox_ui::i18n::{fill, t};
+use odox_ui::line_edit::{self, LineEdit};
 use odox_ui::mnemonic;
 use odox_ui::{Canvas, Editing, Export, Found, Notice, View, Zoom, fonts};
 
@@ -559,10 +561,13 @@ struct Summary {
 struct CellEditor {
     row: usize,
     column: usize,
-    text: String,
+    line: LineEdit,
     /// What the cell held when the editor opened, so that leaving it as it was
     /// is not an edit and does not retype a currency as a number.
     original: String,
+    /// What an input method sent the picked cell, which opened the editor and
+    /// is the editor's to take when it has the keyboard.
+    composed: Vec<Event>,
     /// The editor has yet to take the focus, which it does once no question
     /// is up over it.
     opened: bool,
@@ -573,29 +578,87 @@ struct CellEditor {
 /// its menu put in place of one. A formula is not words.
 fn spell_cell(
     ui: &mut Ui,
-    response: &egui::Response,
-    output: &egui::text_edit::TextEditOutput,
-    text: &str,
+    shown: &line_edit::Shown,
+    line: &LineEdit,
     languages: &Languages,
     zoom: f32,
 ) -> Option<(std::ops::Range<usize>, String)> {
-    if text.starts_with('=') {
+    let text = line.text();
+    if text.starts_with('=') || line.is_composing() {
         return None;
     }
     odox_ui::spell::Speller::shared().wake(ui.ctx());
     let wrong = odox_ui::spell::wrong_in(text, &[(0, languages.clone())], &[]);
     odox_ui::spell::mark(
         ui,
-        (response, response.interact_pointer_pos()),
-        (
-            &output.galley,
-            &odox_ui::spell::OffsetMap::default(),
-            output.galley_pos,
-        ),
+        (&shown.response, shown.response.interact_pointer_pos()),
+        (&shown.galley, &shown.map, shown.origin),
         text,
         &wrong,
         zoom,
     )
+}
+
+/// Ask for an input method at the picked cell, so that what it composes opens
+/// the cell as a typed letter does.
+fn take_composing(ui: &Ui, cell: Rect) {
+    if ui.ctx().egui_wants_keyboard_input() {
+        return;
+    }
+    let to_global = ui
+        .ctx()
+        .layer_transform_to_global(ui.layer_id())
+        .unwrap_or_default();
+    ui.output_mut(|output| {
+        output.ime = Some(egui::output::IMEOutput {
+            purpose: egui::IMEPurpose::Normal,
+            rect: to_global * cell,
+            cursor_rect: to_global * Rect::from_min_size(cell.min, vec2(1.0, cell.height())),
+            should_interrupt_composition: false,
+        });
+    });
+}
+
+/// What a key pressed in the cell being typed into closes it with. Enter and
+/// Tab are taken, so the line does not see them.
+fn closing_key(ui: &Ui) -> Option<Outcome> {
+    ui.input_mut(|input| {
+        let outcome = if input.key_pressed(Key::Escape) {
+            Outcome::Cancel
+        } else if input.key_pressed(Key::Enter) {
+            Outcome::Commit(Step::Down)
+        } else if input.key_pressed(Key::Tab) {
+            Outcome::Commit(Step::Right)
+        } else {
+            return None;
+        };
+        input.events.retain(|event| {
+            !matches!(
+                event,
+                Event::Key {
+                    key: Key::Enter | Key::Tab,
+                    ..
+                }
+            )
+        });
+        Some(outcome)
+    })
+}
+
+/// A cell's text beside its address, each stretch in the order it reads.
+fn in_bar(
+    ui: &mut Ui,
+    text: String,
+    style: egui::TextStyle,
+    color: egui::Color32,
+    right_to_left: bool,
+) {
+    if !odox_core::bidi::needed(&text, right_to_left) {
+        ui.label(egui::RichText::new(text).text_style(style).color(color));
+        return;
+    }
+    let job = egui::text::LayoutJob::simple_singleline(text, style.resolve(ui.style()), color);
+    ui.label(odox_ui::flow::in_visual_order(ui, &job, &[], right_to_left));
 }
 
 /// What the Sheet menu asked for, applied when the grid is next drawn.
@@ -1852,6 +1915,12 @@ impl SheetView {
                 .as_ref()
                 .map(odox_core::doc::Cell::text)
                 .unwrap_or_default();
+            let right_to_left = document
+                .cell_style(sheet, cell.as_ref(), column)
+                .paragraph
+                .right_to_left
+                == Some(true);
+            let ink = ui.visuals().text_color();
             // A formula is what the cell says; the text is what it shows, and
             // both are worth seeing at once. A cell with no formula shows only
             // the text, which is all it has.
@@ -1859,10 +1928,12 @@ impl SheetView {
                 .as_ref()
                 .and_then(|cell| cell.element.attr(&odox_core::Ns::Table, "formula"));
             if let Some(written) = written {
-                ui.monospace(formula::to_typed(written));
-                ui.weak(text);
+                let typed = formula::to_typed(written);
+                in_bar(ui, typed, egui::TextStyle::Monospace, ink, right_to_left);
+                let weak = ui.visuals().weak_text_color();
+                in_bar(ui, text, egui::TextStyle::Body, weak, right_to_left);
             } else {
-                ui.label(text);
+                in_bar(ui, text, egui::TextStyle::Body, ink, right_to_left);
             }
             if first != last {
                 let range = (first, last);
@@ -1983,6 +2054,7 @@ impl SheetView {
         let selected = self.selected;
         let editor = &mut self.editor;
         let mut outcome = None;
+        let mut picked = None;
         let mut page_rows = self.page_rows;
         let resizing = self.resizing;
         let mut edge = None;
@@ -2127,6 +2199,7 @@ impl SheetView {
                     );
                     ui.scroll_to_rect(Rect::from_min_max(min, at + size), None);
                 }
+                picked = Some(Rect::from_min_size(at, size));
                 painter
                     .with_clip_rect(pane_of(row, column).intersect(visible))
                     .rect_stroke(
@@ -2181,65 +2254,52 @@ impl SheetView {
                         let cell = document.cell(sheet, editor.row, editor.column);
                         let style = document.cell_style(sheet, cell.as_ref(), editor.column);
                         let format = format::text_format(&style.text, DEFAULT_SIZE, zoom, palette);
-                        let id = egui::Id::unique("cell-editor");
                         let unblocked = ui.memory(|memory| memory.top_modal_layer().is_none());
                         let opened = editor.opened && unblocked;
-                        if opened {
+                        let keyed = if opened {
                             editor.opened = false;
-                        }
-                        if opened {
-                            ui.memory_mut(|memory| memory.request_focus(id));
-                            let mut state =
-                                egui::TextEdit::load_state(ui.ctx(), id).unwrap_or_default();
-                            let end = egui::text::CCursor::new(editor.text.chars().count());
-                            state
-                                .cursor
-                                .set_char_range(Some(egui::text::CCursorRange::one(end)));
-                            egui::TextEdit::store_state(ui.ctx(), id, state);
-                        }
-                        let output = ui
-                            .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-                                egui::TextEdit::singleline(&mut editor.text)
-                                    .id(id)
-                                    .font(format.font_id.clone())
-                                    .text_color(format.color)
-                                    .background_color(palette.paper)
-                                    .margin(vec2(3.0 * zoom, 0.0))
-                                    .align(egui::Align2::LEFT_CENTER)
-                                    .desired_width(rect.width())
-                                    .min_size(rect.size())
-                                    .show(ui)
-                            })
-                            .inner;
-                        let response = output.response.response.clone();
-                        if let Some((range, word)) = spell_cell(
+                            editor.line.focus();
+                            let composed = std::mem::take(&mut editor.composed);
+                            if !composed.is_empty() {
+                                ui.input_mut(|input| {
+                                    input.events.splice(0..0, composed);
+                                });
+                                // egui stops the input method in a pass that
+                                // gives a widget the keyboard. In the pass run
+                                // again in its place the line has it already.
+                                ui.ctx()
+                                    .request_discard("a composed letter opened the cell");
+                            }
+                            None
+                        } else if unblocked && !editor.line.is_composing() {
+                            closing_key(ui)
+                        } else {
+                            None
+                        };
+                        let shown = editor.line.show(
                             ui,
-                            &response,
-                            &output,
-                            &editor.text,
-                            &style.text.languages,
-                            zoom,
-                        ) {
-                            let mut chars: Vec<char> = editor.text.chars().collect();
-                            chars.splice(range, word.chars());
-                            editor.text = chars.into_iter().collect();
+                            rect,
+                            &line_edit::Style {
+                                format,
+                                background: palette.paper,
+                                margin: 3.0 * zoom,
+                                right_to_left: style.paragraph.right_to_left == Some(true),
+                            },
+                        );
+                        if let Some((range, word)) =
+                            spell_cell(ui, &shown, &editor.line, &style.text.languages, zoom)
+                        {
+                            editor.line.replace(range, &word);
                         }
                         // What a screen reader calls the box: the cell.
-                        ui.ctx().accesskit_node_builder(response.id, |node| {
+                        ui.ctx().accesskit_node_builder(shown.response.id, |node| {
+                            node.set_role(egui::accesskit::Role::TextInput);
                             node.set_label(address(editor.row, editor.column));
                         });
-                        if !opened && response.lost_focus() {
-                            outcome = Some(ui.input(|input| {
-                                if input.key_pressed(Key::Escape) {
-                                    Outcome::Cancel
-                                } else if input.key_pressed(Key::Enter) {
-                                    Outcome::Commit(Step::Down)
-                                } else if input.key_pressed(Key::Tab) {
-                                    Outcome::Commit(Step::Right)
-                                } else {
-                                    Outcome::Commit(Step::Stay)
-                                }
-                            }));
+                        if keyed.is_some() {
+                            outcome = keyed;
+                        } else if !opened && unblocked && !editor.line.has_focus(ui) {
+                            outcome = Some(Outcome::Commit(Step::Stay));
                         }
                     } else {
                         // Scrolled out of sight, which takes the focus with
@@ -2595,6 +2655,9 @@ impl SheetView {
         if self.editor.is_none() {
             self.arrow_keys(ui, grid, used);
         }
+        if let Some(picked) = picked {
+            take_composing(ui, picked);
+        }
     }
 
     /// Fill the selection from its first row down, or its first column
@@ -2726,7 +2789,18 @@ impl SheetView {
         if ui.ctx().egui_wants_keyboard_input() {
             return;
         }
-        let (typed, open, delete) = ui.input(|input| {
+        let (typed, composed, open, delete) = ui.input(|input| {
+            let composed: Vec<Event> = input
+                .events
+                .iter()
+                .filter(|event| match event {
+                    Event::Ime(ImeEvent::Preedit { text, .. } | ImeEvent::Commit(text)) => {
+                        !text.is_empty()
+                    }
+                    _ => false,
+                })
+                .cloned()
+                .collect();
             let typed: String = input
                 .events
                 .iter()
@@ -2738,11 +2812,12 @@ impl SheetView {
             let typed = (!typed.is_empty()).then_some(typed);
             (
                 typed,
+                composed,
                 input.key_pressed(Key::Enter) || input.key_pressed(Key::F2),
                 input.key_pressed(Key::Delete),
             )
         });
-        if typed.is_none() && !open && !delete {
+        if typed.is_none() && composed.is_empty() && !open && !delete {
             return;
         }
         let (row, column) = self.selected;
@@ -2767,13 +2842,18 @@ impl SheetView {
                     .map(formula::to_typed)
             })
             .unwrap_or_else(|| document.input_text(self.sheet, row, column));
-        let text = typed.unwrap_or_else(|| original.clone());
+        let text = match typed {
+            Some(typed) => typed,
+            None if !composed.is_empty() => String::new(),
+            None => original.clone(),
+        };
         self.notice = None;
         self.editor = Some(CellEditor {
             row,
             column,
-            text,
+            line: LineEdit::new(egui::Id::unique("cell-editor"), text),
             original,
+            composed,
             opened: true,
         });
     }
@@ -2787,8 +2867,8 @@ impl SheetView {
         let Outcome::Commit(step) = outcome else {
             return;
         };
-        if editor.text != editor.original
-            && !self.commit(editor.row, editor.column, &editor.text, editing)
+        if editor.line.text() != editor.original
+            && !self.commit(editor.row, editor.column, editor.line.text(), editing)
         {
             self.editor = Some(CellEditor {
                 opened: true,
@@ -4105,5 +4185,146 @@ mod tests {
         view.pick((1, 1));
         view.paste("1\t\t", &mut editing);
         assert_eq!(text_at(&view, 1, 1), "1", "{:?}", view.notice);
+    }
+
+    /// The grid and a person at it, a frame for each batch of events.
+    struct Grid {
+        ctx: egui::Context,
+        view: SheetView,
+        editing: Editing,
+    }
+
+    impl Grid {
+        fn new() -> Self {
+            let (view, editing) = opened();
+            let ctx = egui::Context::default();
+            let document = &view.document.as_ref().expect("open").document;
+            let mut parts = vec![&document.content];
+            parts.extend(document.styles_part.as_ref());
+            ctx.set_fonts(odox_ui::fonts::for_document(&parts));
+            let mut grid = Self { ctx, view, editing };
+            grid.frame(Vec::new());
+            grid
+        }
+
+        /// One frame, and what it says of the input method.
+        fn frame(&mut self, events: Vec<Event>) -> Option<egui::output::IMEOutput> {
+            let input = egui::RawInput {
+                screen_rect: Some(Rect::from_min_size(pos2(0.0, 0.0), vec2(800.0, 600.0))),
+                events,
+                ..egui::RawInput::default()
+            };
+            let (view, editing) = (&mut self.view, &mut self.editing);
+            let mut output = self.ctx.run_ui(input, |ui| view.grid(ui, 1.0, editing));
+            output.textures_delta.clear();
+            output.platform_output.ime
+        }
+
+        /// Type text, and give the editor it opens a frame to take the keys.
+        fn typed(&mut self, text: &str) {
+            self.frame(vec![Event::Text(text.to_owned())]);
+            self.frame(Vec::new());
+        }
+
+        fn key(&mut self, key: Key) {
+            self.frame(vec![Event::Key {
+                key,
+                physical_key: None,
+                pressed: true,
+                repeat: false,
+                modifiers: egui::Modifiers::NONE,
+            }]);
+            self.frame(Vec::new());
+        }
+
+        fn line(&self) -> Option<&str> {
+            self.view.editor.as_ref().map(|editor| editor.line.text())
+        }
+    }
+
+    #[test]
+    fn enter_writes_what_was_typed_and_moves_down_and_escape_leaves_the_cell() {
+        let mut grid = Grid::new();
+        grid.view.pick((1, 0));
+        grid.typed("ab");
+        grid.typed("c");
+        assert_eq!(grid.line(), Some("abc"));
+        grid.key(Key::Enter);
+        assert_eq!(grid.line(), None);
+        assert_eq!(text_at(&grid.view, 1, 0), "abc");
+        assert_eq!(grid.view.selected, (2, 0));
+
+        let before = text_at(&grid.view, 2, 0);
+        grid.typed("x");
+        grid.key(Key::Escape);
+        assert_eq!(grid.line(), None);
+        assert_eq!(text_at(&grid.view, 2, 0), before);
+
+        grid.typed("y");
+        grid.key(Key::Tab);
+        assert_eq!(text_at(&grid.view, 2, 0), "y");
+        assert_eq!(grid.view.selected, (2, 1));
+    }
+
+    #[test]
+    fn what_an_input_method_composes_on_a_picked_cell_opens_it() {
+        let preedit = |text: &str| {
+            Event::Ime(egui::ImeEvent::Preedit {
+                text: text.to_owned(),
+                active_range_chars: None,
+            })
+        };
+        let mut grid = Grid::new();
+        grid.view.pick((1, 0));
+        let mut left_on = Vec::new();
+        left_on.push(grid.frame(vec![preedit("")]));
+        assert_eq!(grid.line(), None, "nothing composed yet");
+        left_on.push(grid.frame(vec![preedit("に")]));
+        assert_eq!(grid.line(), Some(""), "in place of what the cell held");
+        left_on.push(grid.frame(Vec::new()));
+        assert!(
+            grid.view
+                .editor
+                .as_ref()
+                .is_some_and(|e| e.line.is_composing())
+        );
+        assert!(
+            left_on
+                .iter()
+                .all(|ime| ime.is_some_and(|ime| !ime.should_interrupt_composition)),
+            "the input method is not stopped as the cell opens"
+        );
+        grid.frame(vec![
+            preedit(""),
+            Event::Ime(egui::ImeEvent::Commit("二".to_owned())),
+        ]);
+        grid.key(Key::Enter);
+        assert_eq!(text_at(&grid.view, 1, 0), "二");
+    }
+
+    #[test]
+    fn a_click_on_another_cell_keeps_what_was_typed_and_what_was_being_composed() {
+        let mut grid = Grid::new();
+        grid.view.pick((1, 0));
+        grid.typed("a");
+        grid.frame(vec![Event::Ime(egui::ImeEvent::Preedit {
+            text: "に".to_owned(),
+            active_range_chars: Some(1..1),
+        })]);
+        assert_eq!(grid.line(), Some("a"), "not the cell's yet");
+        let at = pos2(500.0, 400.0);
+        let button = |pressed| Event::PointerButton {
+            pos: at,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        grid.frame(vec![Event::PointerMoved(at)]);
+        grid.frame(vec![button(true)]);
+        grid.frame(vec![button(false)]);
+        grid.frame(Vec::new());
+        assert_eq!(grid.line(), None);
+        assert_eq!(text_at(&grid.view, 1, 0), "aに");
+        assert_ne!(grid.view.selected, (1, 0));
     }
 }

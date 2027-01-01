@@ -547,6 +547,11 @@ The color a format gives a section, red for a negative amount, is the color
 the value is drawn in, in the window and in the PDF.
 Leaving a cell as it was is not an edit, so stepping through a currency does
 not retype it as a number.
+The line typed into is `odox-ui`'s `LineEdit`, the page's editor over one line,
+so right-to-left text and what an input method composes are drawn there as on a
+page. An input method works on the picked cell before anything is open: its first
+composed letter opens the cell, and egui runs that frame again, because it stops
+the input method in any pass that gives a widget the keyboard.
 
 **What begins with `=` is a formula** (`formula/typed.rs`). It is typed as a
 spreadsheet takes one, references bare, `A1`, `$A$1`, `A1:B3`, a sheet named

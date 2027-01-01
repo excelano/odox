@@ -665,21 +665,8 @@ impl Flow<'_> {
         let ground = self.palette;
         self.palette = palette;
         let leaders = place_tabs(ui, &mut job, &properties.paragraph, indent.max(0.0), zoom);
-        let rises = job.rises().to_vec();
-        let (job, map) = job.into_parts();
-
         let right_to_left = properties.paragraph.right_to_left == Some(true);
-        let written = bidi::needed(&job.text, right_to_left).then(|| job.clone());
-        let galley =
-            egui_richedit::raise(ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)), &rises);
-        // A paragraph with text that reads right to left is drawn from a
-        // second layout, each of its lines in the order it reads, which egui
-        // does not do. Its map then says where each character was drawn.
-        let (galley, map) =
-            match written.and_then(|written| in_order(ui, &written, &rises, right_to_left)) {
-                Some((visual, order)) => (visual, map.in_order(order)),
-                None => (galley, map),
-            };
+        let (galley, map) = lay_out_edited(ui, job, right_to_left);
         let height = galley.size().y;
         // Click and drag, and not merely hover: the selection plugin begins a
         // selection only on a response whose sense includes drag, which is what
@@ -2093,6 +2080,25 @@ fn paint_leaders(ui: &Ui, leaders: &[Leader], origin: Pos2, format: &TextFormat)
             format.font_id.clone(),
             format.color,
         );
+    }
+}
+
+/// A paragraph laid out to be edited, each of its lines in the order it reads.
+pub(crate) fn lay_out_edited(
+    ui: &Ui,
+    job: ParagraphJob,
+    right_to_left: bool,
+) -> (Arc<Galley>, OffsetMap) {
+    let rises = job.rises().to_vec();
+    let (job, map) = job.into_parts();
+    let written = bidi::needed(&job.text, right_to_left).then(|| job.clone());
+    let galley = egui_richedit::raise(ui.ctx().fonts_mut(|fonts| fonts.layout_job(job)), &rises);
+    // A paragraph with text that reads right to left is drawn from a second
+    // layout, each of its lines in the order it reads, which egui does not do.
+    // Its map then says where each character was drawn.
+    match written.and_then(|written| in_order(ui, &written, &rises, right_to_left)) {
+        Some((visual, order)) => (visual, map.in_order(order)),
+        None => (galley, map),
     }
 }
 
